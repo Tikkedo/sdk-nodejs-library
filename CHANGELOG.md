@@ -1,0 +1,17 @@
+# Changelog
+
+Todos los cambios relevantes de este paquete se documentan aquí. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado, [SemVer](https://semver.org/lang/es/).
+
+## [0.1.0] - 2026-11-27
+
+### Añadido
+
+- Cliente `Tikkedo` con `apiKey` (o `TIKKEDO_API_KEY`), `baseUrl`, `timeoutMs`, `maxRetries` y `fetch` configurables.
+- Comprobantes (`documents`): `create`, `retrieve`, `list` con paginación por cursor y `for await`, `void`, `xml`, `cdr` y `pdf` (A4 o ticket).
+- Guías de remisión (`despatches`): `create`, `retrieve`, `list`, `xml`, `cdr` y `pdf`.
+- Series (`series.list`, `series.setLastNumber`), endpoints de webhook (`create`, `list`, `disable`) y estado (`status.summary`).
+- `Idempotency-Key` automática en las emisiones, reutilizada en cada reintento con el mismo cuerpo.
+- Reintentos con backoff exponencial y jitter ante cortes de red, `429` (respeta `Retry-After`) y `5xx`, solo cuando repetir es seguro.
+- Jerarquía de errores: `TikkedoError`, `ValidationError`, `AuthenticationError`, `PermissionError`, `NotFoundError`, `ConflictError`, `RateLimitError`, `ApiError`, `ConnectionError` y `WebhookSignatureError`.
+- Webhooks: `verify`, `constructEvent` y `sign` (HMAC-SHA256 con comparación en tiempo constante).
+- Tipos generados desde la especificación OpenAPI 1.0.0 de la API.

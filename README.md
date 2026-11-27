@@ -1,0 +1,269 @@
+# @tikkedo/node
+
+SDK oficial de [Tikkedo](https://docs.tikkedo.com) para Node.js y TypeScript. Emite facturas, boletas, notas de crédito, notas de débito y guías de remisión electrónicas en SUNAT (Perú), consulta su estado y descarga el XML, el CDR y el PDF.
+
+- Sin dependencias en tiempo de ejecución: usa el `fetch` de Node.js 18 o superior.
+- Tipos generados desde la especificación OpenAPI de la API.
+- Idempotencia automática, reintentos seguros, paginación con `for await` y verificación de firmas de webhooks.
+- Builds ESM y CommonJS.
+
+Documentación completa de la API: https://docs.tikkedo.com
+
+## Instalación
+
+```bash
+npm install @tikkedo/node
+# o
+pnpm add @tikkedo/node
+```
+
+Requiere Node.js 18 o superior.
+
+## Inicio rápido: emitir una factura
+
+```ts
+import { Tikkedo } from '@tikkedo/node';
+
+const tikkedo = new Tikkedo({ apiKey: process.env.TIKKEDO_API_KEY });
+
+const factura = await tikkedo.documents.create(
+  {
+    documentType: '01',
+    series: 'F001',
+    currency: 'PEN',
+    customer: { documentType: '6', documentNumber: '20123456789', name: 'Comercial Andina SAC' },
+    items: [{ description: 'Servicio de soporte', quantity: 1, unitPrice: 118.0, taxCode: '10' }],
+  },
+  { idempotencyKey: 'pedido-1042' },
+);
+
+console.log(factura.number, factura.status); // F001-1 accepted
+```
+
+Si no se indica `apiKey`, el cliente lee la variable de entorno `TIKKEDO_API_KEY`.
+
+`create` espera unos segundos la respuesta de SUNAT. El comprobante vuelve en un estado final (`accepted`, `rejected`, `awaiting_summary`…) o en `pending` si SUNAT aún no respondió; en ambos casos ya existe y tiene número. Para recibir el resultado de un `pending`, usa [webhooks](#webhooks) o `tikkedo.documents.retrieve(id)`. Con `{ respondAsync: true }` la API responde apenas encola el comprobante, sin esperar a SUNAT.
+
+## Boleta
+
+```ts
+const boleta = await tikkedo.documents.create(
+  {
+    documentType: '03',
+    series: 'B001',
+    customer: { documentType: '1', documentNumber: '12345678', name: 'Juan Pérez Quispe' },
+    items: [
+      { description: 'Café americano', quantity: 3, unitPrice: 12.5 },
+      { description: 'Libro: Historia del Perú', quantity: 1, unitPrice: 45.0, taxCode: '20' },
+    ],
+  },
+  { idempotencyKey: 'ticket-caja-2-000981' },
+);
+// boleta.status === 'awaiting_summary': viaja a SUNAT en el resumen diario.
+```
+
+## Nota de crédito
+
+```ts
+const nota = await tikkedo.documents.create(
+  {
+    documentType: '07',
+    series: 'FC01',
+    reference: { documentType: '01', number: 'F001-128' },
+    reasonCode: '01', // Catálogo 09: anulación de la operación
+    customer: { documentType: '6', documentNumber: '20123456789', name: 'Comercial Andina SAC' },
+    items: [{ description: 'Servicio de soporte', quantity: 1, unitPrice: 118.0, taxCode: '10' }],
+  },
+  { idempotencyKey: 'anulacion-pedido-1042' },
+);
+```
+
+La nota de débito es igual, con `documentType: '08'` y un `reasonCode` del catálogo 10.
+
+## Guía de remisión
+
+```ts
+const guia = await tikkedo.despatches.create(
+  {
+    despatchType: '09',
+    series: 'T001',
+    recipient: { documentType: '6', documentNumber: '20123456789', name: 'Comercial Andina SAC' },
+    transfer: {
+      reasonCode: '01',
+      mode: '01',
+      startDate: '2026-11-28',
+      grossWeight: 120.5,
+      origin: { ubigeo: '150101', address: 'Av. Argentina 1450, Lima' },
+      destination: { ubigeo: '040101', address: 'Calle Mercaderes 210, Arequipa' },
+    },
+    carrier: { ruc: '20456789012', name: 'Transportes del Sur SAC' },
+    items: [{ description: 'Caja de café molido 250 g x 24', quantity: 6, unitCode: 'BX' }],
+  },
+  { idempotencyKey: 'despacho-5531' },
+);
+```
+
+En sandbox las guías no se envían a SUNAT y terminan en `validated`.
+
+## Consultar, anular y descargar archivos
+
+```ts
+import fs from 'node:fs';
+
+const doc = await tikkedo.documents.retrieve('b1e4c0d2-5c7a-4f1e-9a43-2f6d8e1c7a90');
+
+const xml = await tikkedo.documents.xml(doc.id); // string
+const cdr = await tikkedo.documents.cdr(doc.id); // Buffer (ZIP)
+const pdf = await tikkedo.documents.pdf(doc.id, { format: 'ticket' }); // Buffer; 'a4' por defecto
+
+await fs.promises.writeFile(`${doc.number}.pdf`, pdf);
+
+// Baja ante SUNAT; el resultado llega con los eventos document.voided o document.void_rejected.
+const anulado = await tikkedo.documents.void(doc.id, { reason: 'Error en el RUC del cliente' });
+console.log(anulado.void?.status); // requested
+```
+
+Las guías tienen `retrieve`, `list`, `xml`, `cdr` y `pdf` (solo A4). Además:
+
+```ts
+await tikkedo.series.list({ issuerRuc: '20123456789' });
+await tikkedo.series.setLastNumber({ issuerRuc: '20123456789', series: 'F001', lastNumber: 1500 });
+await tikkedo.status.summary(); // estado de SUNAT y de la API
+```
+
+## Paginación
+
+`list` devuelve una página con `await`, o recorre todas las páginas con `for await`:
+
+```ts
+const pagina = await tikkedo.documents.list({ limit: 50, status: 'accepted' });
+console.log(pagina.data.length, pagina.hasMore, pagina.nextCursor);
+
+for await (const doc of tikkedo.documents.list({ documentType: '07,08', issueDateFrom: '2026-11-01' })) {
+  console.log(doc.number, doc.status);
+}
+```
+
+El iterador envía el `nextCursor` de cada página en `startingAfter` hasta que `hasMore` sea `false`.
+
+## Errores
+
+Todos los errores heredan de `TikkedoError` y traen `status`, `code` (el código estable de la API), `message`, `details` (campos inválidos en `VALIDATION_ERROR`) y `requestId` cuando la API lo envía.
+
+| Clase | Cuándo |
+|---|---|
+| `ValidationError` | 422: `VALIDATION_ERROR`, `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED`, `UNKNOWN_ISSUER`, `INVALID_CURSOR`, `VOID_DEADLINE_PASSED`, `HTTPS_REQUIRED` |
+| `AuthenticationError` | 401 `UNAUTHORIZED` |
+| `PermissionError` | 403 `PRODUCTION_NOT_ENABLED` |
+| `NotFoundError` | 404 `NOT_FOUND`, `NOT_AVAILABLE` |
+| `ConflictError` | 409 `IDEMPOTENCY_KEY_REUSED`, `NUMBER_IN_USE`, `VOID_IN_PROGRESS`, `ALREADY_VOIDED`, `NOT_VOIDABLE` |
+| `RateLimitError` | 429 `RATE_LIMITED`; `retryAfter` en segundos |
+| `ApiError` | 5xx: `INTERNAL_ERROR`, `PDF_UNAVAILABLE` |
+| `ConnectionError` | Sin respuesta: corte de red o tiempo de espera agotado |
+| `TikkedoError` | Otros 4xx (400 `INVALID_JSON`, 413, 415) |
+
+```ts
+import { ValidationError, ConflictError } from '@tikkedo/node';
+
+try {
+  await tikkedo.documents.create(body, { idempotencyKey: 'pedido-1042' });
+} catch (error) {
+  if (error instanceof ValidationError) {
+    for (const d of error.details) console.error(d.field, d.message);
+  } else if (error instanceof ConflictError && error.code === 'NUMBER_IN_USE') {
+    // Fija el correlativo con tikkedo.series.setLastNumber(...) y reintenta.
+  } else {
+    throw error;
+  }
+}
+```
+
+Que SUNAT rechace un comprobante no es un error HTTP: `create` responde con `status: 'rejected'` y el código de SUNAT en `sunat.code`.
+
+## Idempotencia y reintentos
+
+`documents.create` y `despatches.create` siempre envían `Idempotency-Key`. Si no se indica `idempotencyKey`, el SDK genera un UUID y lo reutiliza, con el mismo cuerpo byte a byte, en cada reintento automático de esa llamada.
+
+Ese UUID solo protege los reintentos del SDK. Para que un reintento de tu sistema (por ejemplo, tras reiniciar un proceso) no emita dos veces, usa una llave que identifique la venta: el id del pedido o del ticket de caja (`pedido-1042`), y una llave distinta para cada comprobante de la misma venta. Ver [Idempotencia](https://docs.tikkedo.com/conceptos/idempotencia/).
+
+El SDK reintenta (por defecto 2 veces, con espera exponencial y *jitter*):
+
+- `429`, esperando lo que indica `Retry-After` (hasta 60 s);
+- cortes de red, tiempos de espera y `5xx`, solo cuando repetir es seguro: consultas, descargas, `DELETE`, `series.setLastNumber` y las emisiones (que llevan `Idempotency-Key`).
+
+`documents.void` y `webhookEndpoints.create` no se reintentan ante cortes de red ni `5xx`, para no duplicar la operación. Los demás `4xx` nunca se reintentan.
+
+```ts
+const tikkedo = new Tikkedo({
+  apiKey: process.env.TIKKEDO_API_KEY,
+  timeoutMs: 60_000, // por intento; la emisión espera a SUNAT dentro de la petición
+  maxRetries: 2,
+});
+```
+
+## Webhooks
+
+Registra un endpoint y guarda su `secret` (solo se devuelve al crearlo):
+
+```ts
+const endpoint = await tikkedo.webhookEndpoints.create({
+  url: 'https://erp.example.com/webhooks/tikkedo',
+  events: ['document.*'],
+});
+console.log(endpoint.secret); // whsec_…
+```
+
+Verifica la firma de cada entrega con el cuerpo **crudo**. Con Express, usa `express.raw` en la ruta del webhook:
+
+```ts
+import express from 'express';
+import { Tikkedo, type WebhookEvent } from '@tikkedo/node';
+
+const app = express();
+
+app.post('/webhooks/tikkedo', express.raw({ type: 'application/json' }), (req, res) => {
+  let event: WebhookEvent;
+  try {
+    event = Tikkedo.webhooks.constructEvent(
+      req.body, // Buffer sin parsear
+      req.get('X-Tikkedo-Signature'),
+      process.env.TIKKEDO_WEBHOOK_SECRET!,
+    );
+  } catch {
+    return res.status(400).send('firma inválida');
+  }
+
+  // La entrega es "al menos una vez": descarta duplicados por event.id.
+  if (event.type === 'document.accepted') {
+    // ...
+  }
+  res.sendStatus(200);
+});
+```
+
+`Tikkedo.webhooks.verify(rawBody, header, secret, { toleranceSec })` devuelve `true` o `false` sin parsear el cuerpo. La tolerancia por defecto es de 300 segundos. Para probar tu endpoint, `Tikkedo.webhooks.sign(body, secret)` genera una cabecera válida. Ver [Verificar la firma](https://docs.tikkedo.com/webhooks/verificar-firma/).
+
+## Tipos de TypeScript
+
+Todos los cuerpos y respuestas están tipados:
+
+```ts
+import type { Document, DocumentCreateParams, DocumentStatus, Despatch, WebhookEvent } from '@tikkedo/node';
+```
+
+También se exportan `components`, `operations` y `paths`, generados con `openapi-typescript` desde la especificación de la API.
+
+## Sandbox y producción
+
+El ambiente lo define la llave:
+
+| Llave | Ambiente |
+|---|---|
+| `tk_test_…` | Sandbox: los comprobantes van a la beta de SUNAT y no tienen valor fiscal. |
+| `tk_live_…` | Producción: los comprobantes son reales ante SUNAT. |
+
+Hoy la emisión con llaves `tk_live_` responde `403 PRODUCTION_NOT_ENABLED` (`PermissionError`). Desarrolla y prueba siempre con una llave `tk_test_`. Ver [Sandbox](https://docs.tikkedo.com/sandbox/).
+
+## Licencia
+
+[MIT](./LICENSE)

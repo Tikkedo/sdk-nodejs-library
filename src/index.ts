@@ -1,0 +1,12 @@
+export { Tikkedo, type TikkedoOptions } from './client.js';
+export * from './errors.js';
+export * from './types.js';
+export { PageList } from './pagination.js';
+export { webhooks, type VerifyOptions } from './webhooks.js';
+export type { CreateOptions } from './resources/documents.js';
+export type { Documents } from './resources/documents.js';
+export type { Despatches } from './resources/despatches.js';
+export type { SeriesResource } from './resources/series.js';
+export type { WebhookEndpoints } from './resources/webhook-endpoints.js';
+export type { Status } from './resources/status.js';
+export { VERSION } from './version.js';

@@ -1,0 +1,2004 @@
+openapi: 3.1.0
+info:
+  title: Tikkedo API
+  version: 1.0.0
+  summary: Facturación electrónica SUNAT (Perú).
+  description: |
+    API pública de Tikkedo (v1) para emitir facturas, boletas, notas de crédito, notas de débito y guías de remisión en SUNAT.
+
+    Todas las rutas `/v1` requieren `Authorization: Bearer <llave>`. `/status/v1/summary` es pública. Con una llave `tk_test_` todo va a la beta de SUNAT (sandbox).
+    Hoy la emisión con llaves `tk_live_` responde `403 PRODUCTION_NOT_ENABLED`.
+
+    Documentación: https://docs.tikkedo.com
+  contact:
+    url: https://docs.tikkedo.com
+servers:
+  - url: https://api.tikkedo.com
+security:
+  - apiKey: []
+tags:
+  - name: Comprobantes
+    description: Emisión y consulta de comprobantes.
+  - name: Archivos
+    description: XML firmado, CDR y PDF de cada comprobante.
+  - name: Guías de remisión
+    description: Emisión, consulta y archivos de guías de remisión remitente (09) y transportista (31).
+  - name: Series
+    description: Series de cada RUC, con el último número asignado y el correlativo inicial al migrar desde otro sistema.
+  - name: Webhook endpoints
+    description: URLs que reciben los eventos de los comprobantes y del estado de SUNAT.
+  - name: Estado
+    description: Estado público de SUNAT y de la API de Tikkedo.
+
+paths:
+  /v1/documents:
+    get:
+      tags: [Comprobantes]
+      operationId: listDocuments
+      summary: Listar comprobantes
+      description: |
+        Comprobantes de la cuenta en el ambiente de la llave (facturas, boletas y notas), del más reciente al más antiguo.
+        Paginación por cursor: envía el `nextCursor` recibido en `startingAfter` hasta que `hasMore` sea `false`.
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: startingAfter, in: query, description: '`id` del último comprobante de la página anterior.', schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/DocumentStatus' } }
+        - { name: documentType, in: query, description: 'Uno o varios tipos separados por coma, por ejemplo 07,08.', schema: { type: string, pattern: '^(01|03|07|08)(,(01|03|07|08))*$' } }
+        - { name: number, in: query, description: 'Número exacto, por ejemplo F001-123.', schema: { type: string, maxLength: 20 } }
+        - { name: issuerRuc, in: query, schema: { type: string, pattern: '^\d{11}$' } }
+        - { name: issueDateFrom, in: query, description: 'Fecha de emisión desde, incluida.', schema: { $ref: '#/components/schemas/IsoDate' } }
+        - { name: issueDateTo, in: query, description: 'Fecha de emisión hasta, incluida.', schema: { $ref: '#/components/schemas/IsoDate' } }
+      responses:
+        '200':
+          description: Una página de comprobantes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data, hasMore, nextCursor]
+                properties:
+                  object: { type: string, const: list }
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Document'
+                  hasMore: { type: boolean }
+                  nextCursor: { type: [string, 'null'], format: uuid }
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: '`VALIDATION_ERROR` (parámetro inválido o desconocido) o `INVALID_CURSOR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+    post:
+      tags: [Comprobantes]
+      operationId: createDocument
+      summary: Crear un comprobante
+      description: |
+        Valida el comprobante, asigna el correlativo de la serie y lo envía a SUNAT. Espera unos segundos la respuesta:
+        `201` si el comprobante ya está en un estado definitivo, `202` si sigue `pending`.
+        El cuerpo no puede superar 1 MB. Los campos no documentados se ignoran.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Entre 1 y 255 caracteres ASCII visibles. La misma llave con el mismo cuerpo devuelve el comprobante original sin consumir otro número.
+          schema:
+            type: string
+            pattern: '^[\x21-\x7e]{1,255}$'
+        - name: Prefer
+          in: header
+          required: false
+          description: '`respond-async`: no espera a SUNAT; responde 202 apenas queda en cola.'
+          schema:
+            type: string
+            enum: [respond-async]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentRequest'
+            example:
+              documentType: '01'
+              series: F001
+              currency: PEN
+              customer:
+                documentType: '6'
+                documentNumber: '20123456789'
+                name: Comercial Andina SAC
+              items:
+                - description: Servicio de soporte
+                  quantity: 1
+                  unitPrice: 118.00
+                  taxCode: '10'
+      responses:
+        '201':
+          description: El comprobante está en un estado definitivo (SUNAT ya respondió, o no se envió).
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '202':
+          description: El comprobante se guardó y sigue `pending`. El resultado llega por webhook o con GET /v1/documents/{id}.
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '400':
+          $ref: '#/components/responses/InvalidJson'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: '`PRODUCTION_NOT_ENABLED`: se usó una llave `tk_live_`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '409':
+          description: '`IDEMPOTENCY_KEY_REUSED` (la llave ya se usó con otro cuerpo) o `NUMBER_IN_USE` (el correlativo ya existe para ese RUC).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '413':
+          description: '`PAYLOAD_TOO_LARGE`: el cuerpo supera 1 MB.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '415':
+          description: '`UNSUPPORTED_MEDIA_TYPE`: el cuerpo no se envió como JSON.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '422':
+          description: '`VALIDATION_ERROR`, `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED` o `UNKNOWN_ISSUER`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/documents/{id}:
+    get:
+      tags: [Comprobantes]
+      operationId: getDocument
+      summary: Obtener un comprobante
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: El comprobante con su estado actual.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: '`NOT_FOUND`: no existe, o es de otra cuenta o ambiente.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/documents/{id}/void:
+    post:
+      tags: [Comprobantes]
+      operationId: voidDocument
+      summary: Anular un comprobante (baja)
+      description: |
+        Pide la baja del comprobante ante SUNAT. Las facturas y sus notas viajan en una comunicación de baja (RA);
+        las boletas y sus notas, en el resumen diario con estado 3 (anulado). Tikkedo la envía en su próxima corrida (cada hora).
+        Se puede pedir para comprobantes en `accepted`, `accepted_with_observations` y, en boletas y sus notas, `awaiting_summary`,
+        hasta el 7.º día calendario siguiente a la emisión. El resultado llega con los eventos `document.voided` o `document.void_rejected`.
+        Las guías de remisión no se dan de baja con este endpoint.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 100
+                  description: Motivo de la baja. Se recortan los espacios al inicio y al final.
+                  examples: [Error en el RUC del cliente]
+      responses:
+        '202':
+          description: Baja pedida. El comprobante trae `void.status` `requested`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '400':
+          $ref: '#/components/responses/InvalidJson'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: '`NOT_FOUND`: no existe, o es de otra cuenta o ambiente.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '409':
+          description: '`VOID_IN_PROGRESS` (ya hay una baja pedida o en camino), `ALREADY_VOIDED` o `NOT_VOIDABLE` (el estado del comprobante no admite la baja).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '422':
+          description: '`VALIDATION_ERROR` (`reason` no cumple) o `VOID_DEADLINE_PASSED` (pasaron más de 7 días desde la emisión).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/documents/{id}/xml:
+    get:
+      tags: [Archivos]
+      operationId: getDocumentXml
+      summary: Descargar el XML firmado
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: XML firmado (adjunto).
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: 'attachment; filename="<nombre SUNAT>.xml"'
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/xml:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotAvailable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/documents/{id}/cdr:
+    get:
+      tags: [Archivos]
+      operationId: getDocumentCdr
+      summary: Descargar el CDR de SUNAT
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Constancia de recepción de SUNAT, en ZIP (adjunto).
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: 'attachment; filename="R-<nombre SUNAT>.zip"'
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/zip:
+              schema:
+                type: string
+                contentMediaType: application/zip
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotAvailable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/documents/{id}/pdf:
+    get:
+      tags: [Archivos]
+      operationId: getDocumentPdf
+      summary: Descargar el PDF
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - name: format
+          in: query
+          required: false
+          description: '`a4` (por defecto) o `ticket`. Cualquier otro valor se trata como `a4`.'
+          schema:
+            type: string
+            enum: [a4, ticket]
+            default: a4
+      responses:
+        '200':
+          description: Representación impresa (inline).
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: 'inline; filename="<nombre SUNAT>.pdf"'
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/pdf:
+              schema:
+                type: string
+                contentMediaType: application/pdf
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotAvailable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: '`PDF_UNAVAILABLE`: el servicio de PDF no está disponible.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+
+  /v1/despatches:
+    get:
+      tags: [Guías de remisión]
+      operationId: listDespatches
+      summary: Listar guías de remisión
+      description: |
+        Guías de la cuenta en el ambiente de la llave, de la más reciente a la más antigua.
+        Paginación por cursor: envía el `nextCursor` recibido en `startingAfter` hasta que `hasMore` sea `false`.
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: startingAfter, in: query, description: '`id` de la última guía de la página anterior.', schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/DespatchStatus' } }
+        - { name: despatchType, in: query, description: 'Uno o ambos tipos separados por coma: 09, 31.', schema: { type: string, pattern: '^(09|31)(,(09|31))?$' } }
+        - { name: number, in: query, description: 'Número exacto, por ejemplo T001-42.', schema: { type: string, maxLength: 20 } }
+        - { name: issuerRuc, in: query, schema: { type: string, pattern: '^\d{11}$' } }
+        - { name: issueDateFrom, in: query, description: 'Fecha de emisión desde, incluida.', schema: { $ref: '#/components/schemas/IsoDate' } }
+        - { name: issueDateTo, in: query, description: 'Fecha de emisión hasta, incluida.', schema: { $ref: '#/components/schemas/IsoDate' } }
+      responses:
+        '200':
+          description: Una página de guías.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data, hasMore, nextCursor]
+                properties:
+                  object: { type: string, const: list }
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Despatch'
+                  hasMore: { type: boolean }
+                  nextCursor: { type: [string, 'null'], format: uuid }
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: '`VALIDATION_ERROR` (parámetro inválido o desconocido) o `INVALID_CURSOR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+    post:
+      tags: [Guías de remisión]
+      operationId: createDespatch
+      summary: Crear una guía de remisión
+      description: |
+        Valida la guía, asigna el correlativo de la serie, arma el XML UBL 2.1, lo firma y lo valida con las reglas oficiales de SUNAT (XSD y XSL).
+        En sandbox no se envía a SUNAT (SUNAT no ofrece un ambiente de pruebas para guías): el estado final es `validated`.
+        En producción se envía a la API REST de SUNAT para guías, de forma asíncrona (`awaiting_ticket` y luego `accepted` o `rejected`).
+        El cuerpo no puede superar 1 MB. Los campos no documentados se ignoran.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Entre 1 y 255 caracteres ASCII visibles. La misma llave con el mismo cuerpo devuelve la guía original sin consumir otro número.
+          schema:
+            type: string
+            pattern: '^[\x21-\x7e]{1,255}$'
+        - name: Prefer
+          in: header
+          required: false
+          description: '`respond-async`: responde 202 apenas la guía queda en cola.'
+          schema:
+            type: string
+            enum: [respond-async]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DespatchRequest'
+            example:
+              despatchType: '09'
+              series: T001
+              recipient:
+                documentType: '6'
+                documentNumber: '20123456789'
+                name: Comercial Andina SAC
+              transfer:
+                reasonCode: '01'
+                mode: '01'
+                startDate: '2026-11-28'
+                grossWeight: 120.5
+                origin: { ubigeo: '150101', address: 'Av. Argentina 1450, Lima' }
+                destination: { ubigeo: '040101', address: 'Calle Mercaderes 210, Arequipa' }
+              carrier:
+                ruc: '20456789012'
+                name: Transportes del Sur SAC
+              items:
+                - description: Caja de café molido 250 g x 24
+                  quantity: 6
+                  unitCode: BX
+      responses:
+        '201':
+          description: La guía está en un estado definitivo (en sandbox, `validated` o `invalid`).
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Despatch'
+        '202':
+          description: La guía se guardó y sigue `pending` o `awaiting_ticket`. El resultado llega por webhook o con GET /v1/despatches/{id}.
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Despatch'
+        '400':
+          $ref: '#/components/responses/InvalidJson'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: '`PRODUCTION_NOT_ENABLED`: se usó una llave `tk_live_`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '409':
+          description: '`IDEMPOTENCY_KEY_REUSED` (la llave ya se usó con otro cuerpo, también si se usó en /v1/documents) o `NUMBER_IN_USE` (el correlativo ya existe para ese RUC).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '413':
+          description: '`PAYLOAD_TOO_LARGE`: el cuerpo supera 1 MB.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '415':
+          description: '`UNSUPPORTED_MEDIA_TYPE`: el cuerpo no se envió como JSON.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '422':
+          description: '`VALIDATION_ERROR` (incluye las reglas que dependen del RUC emisor), `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED` o `UNKNOWN_ISSUER`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/despatches/{id}:
+    get:
+      tags: [Guías de remisión]
+      operationId: getDespatch
+      summary: Obtener una guía de remisión
+      parameters:
+        - $ref: '#/components/parameters/DespatchId'
+      responses:
+        '200':
+          description: La guía con su estado actual.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Despatch'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: '`NOT_FOUND`: no existe, o es de otra cuenta o ambiente.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/despatches/{id}/xml:
+    get:
+      tags: [Guías de remisión]
+      operationId: getDespatchXml
+      summary: Descargar el XML firmado de la guía
+      parameters:
+        - $ref: '#/components/parameters/DespatchId'
+      responses:
+        '200':
+          description: XML firmado (adjunto).
+          content:
+            application/xml:
+              schema:
+                type: string
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotAvailable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/despatches/{id}/cdr:
+    get:
+      tags: [Guías de remisión]
+      operationId: getDespatchCdr
+      summary: Descargar el CDR de la guía
+      description: Solo existe en producción, cuando SUNAT respondió. En sandbox responde `404 NOT_AVAILABLE`.
+      parameters:
+        - $ref: '#/components/parameters/DespatchId'
+      responses:
+        '200':
+          description: Constancia de recepción de SUNAT, en ZIP (adjunto).
+          content:
+            application/zip:
+              schema:
+                type: string
+                contentMediaType: application/zip
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotAvailable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/despatches/{id}/pdf:
+    get:
+      tags: [Guías de remisión]
+      operationId: getDespatchPdf
+      summary: Descargar el PDF de la guía
+      description: Solo en formato A4.
+      parameters:
+        - $ref: '#/components/parameters/DespatchId'
+      responses:
+        '200':
+          description: Representación impresa (inline).
+          content:
+            application/pdf:
+              schema:
+                type: string
+                contentMediaType: application/pdf
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotAvailable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: '`PDF_UNAVAILABLE`: el servicio de PDF no está disponible.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+
+  /v1/series:
+    get:
+      tags: [Series]
+      operationId: listSeries
+      summary: Consultar las series de un RUC
+      parameters:
+        - { name: issuerRuc, in: query, required: true, schema: { type: string, pattern: '^\d{11}$' } }
+      responses:
+        '200':
+          description: Series usadas en el ambiente de la llave, con el último número asignado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Series' } }
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: '`VALIDATION_ERROR`: falta `issuerRuc` o no tiene 11 dígitos.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    post:
+      tags: [Series]
+      operationId: setSeriesLastNumber
+      summary: Fijar el correlativo inicial de una serie
+      description: Indica el último número ya emitido con esa serie en otro sistema. Solo sube el contador; un número menor no cambia nada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [issuerRuc, series, lastNumber]
+              properties:
+                issuerRuc: { type: string, pattern: '^\d{11}$' }
+                series: { type: string, pattern: '^[FBTVfbtv][A-Za-z0-9]{3}$', description: 'F o B para comprobantes; T o V para guías de remisión.' }
+                lastNumber: { type: integer, minimum: 0, maximum: 99999999 }
+      responses:
+        '200':
+          description: El contador vigente de la serie.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Series' }
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: '`NOT_FOUND`: el RUC no está registrado en tu cuenta.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '422':
+          description: '`VALIDATION_ERROR`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/webhook-endpoints:
+    post:
+      tags: [Webhook endpoints]
+      operationId: createWebhookEndpoint
+      summary: Crear un endpoint de webhook
+      description: El `secret` solo se devuelve en esta respuesta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookEndpointRequest'
+      responses:
+        '201':
+          description: Endpoint creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpointWithSecret'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '400':
+          $ref: '#/components/responses/InvalidJson'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: '`VALIDATION_ERROR` o `HTTPS_REQUIRED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    get:
+      tags: [Webhook endpoints]
+      operationId: listWebhookEndpoints
+      summary: Listar los endpoints activos
+      responses:
+        '200':
+          description: Endpoints activos del ambiente de la llave, por fecha de creación. Sin secretos ni paginación.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookEndpoint'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/webhook-endpoints/{id}:
+    delete:
+      tags: [Webhook endpoints]
+      operationId: disableWebhookEndpoint
+      summary: Desactivar un endpoint
+      description: Lo desactiva (no lo borra) y conserva su historial de entregas. No se puede reactivar.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Endpoint desactivado.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: '`NOT_FOUND`: no existe, ya estaba desactivado o es de otra cuenta o ambiente.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /status/v1/summary:
+    get:
+      tags: [Estado]
+      operationId: getStatusSummary
+      summary: Estado de SUNAT y de la API
+      description: |
+        Pública: no requiere llave. Responde con `Access-Control-Allow-Origin: *` y se cachea 30 s.
+        El monitor lee el WSDL de cada servicio cada 60 s. Es la misma información de https://status.tikkedo.com.
+      security: []
+      responses:
+        '200':
+          description: Estado actual, historial de 90 días e incidentes.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: 'public, max-age=30' }
+            Access-Control-Allow-Origin:
+              schema: { type: string, example: '*' }
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusSummary'
+        '500':
+          description: '`INTERNAL_ERROR`: no se pudo leer el estado. Reintenta más tarde.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+
+webhooks:
+  documentEvent:
+    post:
+      operationId: documentEvent
+      summary: Evento de comprobante
+      description: |
+        Se envía a cada endpoint suscrito cuando un comprobante llega a un estado definitivo, o cuando SUNAT acepta (`document.voided`) o rechaza (`document.void_rejected`) su baja.
+        Responde 2xx en menos de 10 s. Entrega al menos una vez: descarta duplicados por `id`.
+        Hasta 6 intentos (1 min, 5 min, 30 min, 2 h, 6 h); `410` detiene los reintentos.
+      parameters:
+        - name: X-Tikkedo-Event
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/DocumentEventType'
+        - name: X-Tikkedo-Delivery
+          in: header
+          required: true
+          description: Identificador de la entrega a este endpoint. Se mantiene entre reintentos.
+          schema:
+            type: string
+        - name: X-Tikkedo-Attempt
+          in: header
+          required: true
+          description: Número de intento, de 1 a 6.
+          schema:
+            type: string
+        - name: X-Tikkedo-Signature
+          in: header
+          required: true
+          description: '`t=<unix>,v1=<hex>`, donde v1 = HMAC-SHA256(secreto, "<t>.<cuerpo>"). Rechaza firmas de más de 300 s.'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentEvent'
+      responses:
+        '200':
+          description: Cualquier 2xx marca la entrega como entregada.
+  sunatEvent:
+    post:
+      operationId: sunatEvent
+      summary: Evento de estado de SUNAT
+      description: |
+        Se envía a cada endpoint suscrito (`sunat.*`, el nombre exacto o `*`) cuando el monitor abre un incidente
+        (2 lecturas malas seguidas, con 1 min entre ellas: sin respuesta o más de 5 s) y cuando lo cierra (2 lecturas buenas seguidas).
+        `sunat-bill` y `sunat-consult` llegan a endpoints de producción, `sunat-beta` a los de sandbox y `tikkedo-api` a ambos.
+        Mismas cabeceras, firma y reintentos que `documentEvent`.
+      parameters:
+        - name: X-Tikkedo-Event
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/SunatEventType'
+        - name: X-Tikkedo-Delivery
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Tikkedo-Attempt
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Tikkedo-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SunatEvent'
+      responses:
+        '200':
+          description: Cualquier 2xx marca la entrega como entregada.
+
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: 'Llave de API: `tk_test_…` (sandbox) o `tk_live_…` (producción).'
+
+  headers:
+    IdempotentReplayed:
+      description: '`true` si la respuesta es el comprobante original de una `Idempotency-Key` repetida.'
+      schema:
+        type: string
+        enum: ['true']
+    RequestId:
+      description: Identificador de la petición. Va en todas las respuestas (también en el cuerpo de los errores como `requestId`); inclúyelo al escribir a soporte. Si envías un `X-Request-Id` propio (UUID o hasta 64 caracteres `A-Z a-z 0-9 - _`), se reutiliza.
+      schema:
+        type: string
+    RateLimitLimit:
+      description: Peticiones permitidas por minuto con esta llave.
+      schema:
+        type: integer
+        example: 120
+    RateLimitRemaining:
+      description: Peticiones que quedan en el minuto actual.
+      schema:
+        type: integer
+    RateLimitReset:
+      description: Segundos hasta que el contador se reinicia.
+      schema:
+        type: integer
+    RetryAfter:
+      description: Segundos que debes esperar antes de reintentar.
+      schema:
+        type: integer
+
+  parameters:
+    DocumentId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DespatchId:
+      name: id
+      in: path
+      required: true
+      description: '`id` de la guía.'
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Unauthorized:
+      description: '`UNAUTHORIZED`: falta la llave de API o no es válida.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+    InvalidJson:
+      description: '`INVALID_JSON`: el cuerpo no es JSON válido.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+        RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+        RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+        RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+    NotAvailable:
+      description: '`NOT_AVAILABLE`: el comprobante no existe o el archivo aún no está disponible.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+        RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+        RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+        RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+    InternalError:
+      description: '`INTERNAL_ERROR`: error interno. Reintenta con la misma Idempotency-Key.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+        RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+        RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+        RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+    RateLimited:
+      description: '`RATE_LIMITED`: se superó el límite de peticiones por minuto de la llave. Reintenta después de `Retry-After` segundos.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+        RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+        RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+        RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+
+  schemas:
+    Amount:
+      description: Número o texto, sin signo, hasta 12 enteros y 10 decimales.
+      oneOf:
+        - type: number
+          minimum: 0
+        - type: string
+          pattern: '^\d{1,12}(\.\d{1,10})?$'
+
+    IsoDate:
+      type: string
+      pattern: '^\d{4}-\d{2}-\d{2}$'
+      description: AAAA-MM-DD
+
+    DocumentRequest:
+      type: object
+      required: [documentType, series, customer, items]
+      properties:
+        documentType:
+          type: string
+          enum: ['01', '03', '07', '08']
+          description: Catálogo 01. 01 factura, 03 boleta, 07 nota de crédito, 08 nota de débito.
+        series:
+          type: string
+          pattern: '^[FBfb][A-Za-z0-9]{3}$'
+          description: Se convierte a mayúsculas. F para facturas y sus notas; B para boletas y sus notas.
+        issuerRuc:
+          type: string
+          pattern: '^\d{11}$'
+          description: Obligatorio si la cuenta tiene varias empresas.
+        issueDate:
+          $ref: '#/components/schemas/IsoDate'
+        currency:
+          type: string
+          enum: [PEN, USD, EUR]
+          default: PEN
+        customer:
+          type: object
+          required: [documentType, documentNumber, name]
+          properties:
+            documentType:
+              type: string
+              enum: ['0', '1', '4', '6', '7']
+              description: Catálogo 06. En facturas y sus notas debe ser 6 (RUC).
+            documentNumber:
+              type: string
+              minLength: 1
+              maxLength: 15
+              description: Con 6, 11 dígitos que empiezan con 10, 15, 16, 17 o 20. Con 1, 8 dígitos.
+            name:
+              type: string
+              minLength: 1
+              maxLength: 500
+            address:
+              type: string
+              maxLength: 500
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            required: [description, quantity]
+            description: Envía unitPrice o unitValue, no ambos.
+            properties:
+              description:
+                type: string
+                minLength: 1
+                maxLength: 500
+              quantity:
+                $ref: '#/components/schemas/Amount'
+              unitPrice:
+                $ref: '#/components/schemas/Amount'
+                description: Precio unitario con IGV.
+              unitValue:
+                $ref: '#/components/schemas/Amount'
+                description: Valor unitario sin IGV.
+              taxCode:
+                type: string
+                enum: ['10', '20', '30']
+                default: '10'
+                description: Catálogo 07. 10 gravado, 20 exonerado, 30 inafecto.
+              unitCode:
+                type: string
+                pattern: '^[A-Z0-9]{1,3}$'
+                default: NIU
+                description: Catálogo 03.
+        payment:
+          type: object
+          description: Solo en facturas.
+          required: [type]
+          properties:
+            type:
+              type: string
+              enum: [cash, credit]
+            installments:
+              type: array
+              maxItems: 60
+              default: []
+              description: Al menos una cuota si type es credit.
+              items:
+                type: object
+                required: [amount, dueDate]
+                properties:
+                  amount:
+                    $ref: '#/components/schemas/Amount'
+                  dueDate:
+                    $ref: '#/components/schemas/IsoDate'
+        igvRegime:
+          type: string
+          enum: [general]
+          description: 'Opcional. `general` calcula este comprobante con la tasa general (18 %) aunque la empresa tenga el régimen de restaurantes y hoteles. Sin el campo, se usa el régimen de la empresa.'
+        reference:
+          type: object
+          description: Solo notas (obligatorio en 07 y 08).
+          required: [documentType, number]
+          properties:
+            documentType:
+              type: string
+              enum: ['01', '03']
+            number:
+              type: string
+              pattern: '^[FB][A-Z0-9]{3}-\d{1,8}$'
+              examples: [F001-128]
+            issueDate:
+              $ref: '#/components/schemas/IsoDate'
+              description: Fecha de emisión del comprobante modificado. Se usa para elegir la tasa del IGV cuando ese comprobante no se emitió con Tikkedo.
+        reasonCode:
+          type: string
+          pattern: '^\d{2}$'
+          description: Solo notas (obligatorio en 07 y 08). Catálogo 09 (crédito) o 10 (débito).
+
+    DocumentStatus:
+      type: string
+      enum: [pending, accepted, accepted_with_observations, rejected, invalid, credentials_error, sunat_error, needs_review, awaiting_summary, voided]
+
+    Document:
+      type: object
+      required: [id, object, documentType, number, status, environment, issuer, issueDate, currency, customer, igv, totals, amountInWords, sunat, hash, links, void, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        object:
+          type: string
+          const: document
+        documentType:
+          type: string
+          enum: ['01', '03', '07', '08']
+        number:
+          type: string
+          examples: [F001-128]
+        status:
+          $ref: '#/components/schemas/DocumentStatus'
+        environment:
+          type: string
+          enum: [sandbox, production]
+        issuer:
+          type: object
+          required: [ruc]
+          properties:
+            ruc:
+              type: string
+        issueDate:
+          $ref: '#/components/schemas/IsoDate'
+        currency:
+          type: string
+          enum: [PEN, USD, EUR]
+        customer:
+          type: object
+          required: [documentNumber, name]
+          properties:
+            documentNumber:
+              type: string
+            name:
+              type: string
+        totals:
+          type: object
+          required: [taxed, exonerated, unaffected, igv, total]
+          properties:
+            taxed:
+              type: number
+            exonerated:
+              type: number
+            unaffected:
+              type: number
+            igv:
+              type: number
+            total:
+              type: number
+        igv:
+          type: object
+          required: [regime, rate]
+          description: Régimen y tasa del IGV con que se calculó el comprobante (IGV + IPM, como el porcentaje del XML).
+          properties:
+            regime:
+              type: string
+              enum: [general, restaurants_hotels]
+            rate:
+              type: string
+              enum: ['18.00', '10.00', '10.50', '15.00']
+        amountInWords:
+          type: string
+        sunat:
+          type: object
+          required: [endpoint, code, message, ruleFindings, validationErrors]
+          properties:
+            endpoint:
+              type: string
+              enum: [beta, production]
+            code:
+              type: [string, 'null']
+            message:
+              type: [string, 'null']
+            ruleFindings:
+              type: array
+              items:
+                type: object
+                properties:
+                  severity:
+                    type: string
+                    enum: [ERROR, OBSERVATION]
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  detail:
+                    type: string
+            validationErrors:
+              type: array
+              items:
+                type: string
+        hash:
+          type: [string, 'null']
+        links:
+          type: object
+          required: [xml, cdr, pdf]
+          properties:
+            xml:
+              type: string
+            cdr:
+              type: string
+            pdf:
+              type: string
+        void:
+          oneOf:
+            - $ref: '#/components/schemas/DocumentVoid'
+            - type: 'null'
+          description: Baja del comprobante. `null` si no se pidió.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: Último cambio de estado.
+
+    DocumentVoid:
+      type: object
+      required: [status, reason, requestedBy, requestedAt, sunatMessage]
+      properties:
+        status:
+          type: string
+          enum: [requested, sent, accepted, rejected]
+          description: '`requested`: pedida. `sent`: va en una comunicación de baja o en un resumen diario. `accepted`: SUNAT la aceptó. `rejected`: SUNAT la rechazó; se puede volver a pedir.'
+        reason:
+          type: string
+        requestedBy:
+          type: string
+          description: '`API · <nombre de la llave>` o `<usuario> · panel`.'
+          examples: ['API · Producción ERP']
+        requestedAt:
+          type: string
+          format: date-time
+        sunatMessage:
+          type: [string, 'null']
+          description: Código y mensaje de SUNAT cuando la baja fue rechazada.
+
+    DespatchParty:
+      type: object
+      required: [documentType, documentNumber, name]
+      properties:
+        documentType:
+          type: string
+          enum: ['0', '1', '4', '6', '7']
+          description: Catálogo 06. Con 6, RUC de 11 dígitos que empieza con 10, 15, 16, 17 o 20; con 1, 8 dígitos.
+        documentNumber:
+          type: string
+          minLength: 1
+          maxLength: 15
+        name:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    DespatchAddress:
+      type: object
+      required: [ubigeo, address]
+      properties:
+        ubigeo:
+          type: string
+          pattern: '^\d{6}$'
+          description: Ubigeo del INEI.
+        address:
+          type: string
+          minLength: 3
+          maxLength: 500
+        establishmentCode:
+          type: string
+          pattern: '^\d{4}$'
+          description: Código de establecimiento anexo de SUNAT (0000 es el domicilio fiscal). Obligatorio en origen y destino con reasonCode 04.
+
+    DespatchRequest:
+      type: object
+      required: [despatchType, series, recipient, transfer, items]
+      description: |
+        Reglas condicionales (422 VALIDATION_ERROR si no se cumplen): en 09, `transfer.reasonCode` y `transfer.mode` son obligatorios
+        y `shipper` no se permite; con `mode` 01 se exige `carrier` (`vehicles` y `drivers` opcionales, juntos); con `mode` 02 se exigen
+        `vehicles` y `drivers` y no se permite `carrier`. En 31 se exigen `shipper`, `vehicles` y `drivers`, no se permiten
+        `reasonCode` ni `mode`, y `carrier` es opcional (solo se usa `carrier.mtcRegistration`, el registro MTC del transportista emisor). `transfer.reasonDescription` es obligatorio si `reasonCode` es 13. `transfer.startDate`
+        no puede ser anterior a `issueDate`. `transfer.destination` es opcional con `reasonCode` 18 y, si se envía, no puede llevar `establishmentCode`. Los motivos 08, 09 y 19 aún no
+        están disponibles. `relatedDocuments[].documentType` debe admitirse en el tipo de guía (catálogo 61). Con los motivos 02, 04,
+        07 y 18 el destinatario es el remitente; con 01, 03, 05, 06, 09, 14 y 17 no puede serlo; `carrier.ruc` y `shipper` no pueden
+        ser el RUC emisor.
+      properties:
+        despatchType:
+          type: string
+          enum: ['09', '31']
+          description: Catálogo 01. 09 guía remitente, 31 guía transportista.
+        series:
+          type: string
+          pattern: '^[TVtv][A-Za-z0-9]{3}$'
+          description: Se convierte a mayúsculas. T para 09, V para 31.
+        issuerRuc:
+          type: string
+          pattern: '^\d{11}$'
+          description: Obligatorio si la cuenta tiene varias empresas.
+        issueDate:
+          $ref: '#/components/schemas/IsoDate'
+        note:
+          type: string
+          maxLength: 250
+        recipient:
+          $ref: '#/components/schemas/DespatchParty'
+        shipper:
+          $ref: '#/components/schemas/DespatchParty'
+        relatedDocuments:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [documentType, number]
+            properties:
+              documentType:
+                type: string
+                pattern: '^\d{2}$'
+                description: Catálogo 61, admitido en el tipo de guía.
+              number:
+                type: string
+                minLength: 1
+                maxLength: 30
+              issuerRuc:
+                type: string
+                pattern: '^(10|15|16|17|20)\d{9}$'
+                description: Obligatorio con el código 92. En 01, 03, 04, 09, 12, 31 y 48, si falta se asume el RUC emisor.
+        transfer:
+          type: object
+          required: [startDate, grossWeight, origin]
+          properties:
+            reasonCode:
+              type: string
+              enum: ['01', '02', '03', '04', '05', '06', '07', '13', '14', '17', '18']
+              description: Catálogo 20. Obligatorio en 09; no se permite en 31. 08, 09 y 19 aún no están disponibles.
+            reasonDescription:
+              type: string
+              maxLength: 100
+              description: Obligatorio si reasonCode es 13.
+            mode:
+              type: string
+              enum: ['01', '02']
+              description: Catálogo 18. 01 transporte público, 02 transporte privado. Obligatorio en 09.
+            startDate:
+              $ref: '#/components/schemas/IsoDate'
+            grossWeight:
+              description: Mayor que 0, hasta 3 decimales. Número o texto.
+              oneOf:
+                - type: number
+                  exclusiveMinimum: 0
+                - type: string
+                  pattern: '^\d{1,12}(\.\d{1,3})?$'
+            weightUnit:
+              type: string
+              enum: [KGM, TNE]
+              default: KGM
+            packages:
+              type: integer
+              minimum: 1
+              maximum: 99999
+            origin:
+              $ref: '#/components/schemas/DespatchAddress'
+            destination:
+              $ref: '#/components/schemas/DespatchAddress'
+              description: Obligatorio salvo con reasonCode 18 (emisor itinerante); con 18, si se envía, sin establishmentCode.
+        carrier:
+          type: object
+          required: [ruc, name]
+          description: 'Obligatorio en 09 con mode 01; no se permite con mode 02. En 31 es opcional y solo se usa mtcRegistration (registro MTC del transportista emisor).'
+          properties:
+            ruc:
+              type: string
+              pattern: '^(10|15|16|17|20)\d{9}$'
+            name:
+              type: string
+              minLength: 3
+              maxLength: 250
+            mtcRegistration:
+              type: string
+              pattern: '^[A-Za-z0-9]{1,20}$'
+        vehicles:
+          type: array
+          minItems: 1
+          maxItems: 2
+          description: Obligatorio en 09 con mode 02 y en 31.
+          items:
+            type: object
+            required: [plate]
+            properties:
+              plate:
+                type: string
+                description: Se quitan guiones y espacios y se convierte a mayúsculas; luego de 6 a 8 letras o números.
+        drivers:
+          type: array
+          minItems: 1
+          maxItems: 2
+          description: Obligatorio en 09 con mode 02 y en 31.
+          items:
+            type: object
+            required: [documentType, documentNumber, firstName, lastName, license]
+            properties:
+              documentType:
+                type: string
+                enum: ['1', '4', '7']
+                description: Catálogo 06. 1 DNI (8 dígitos), 4 carné de extranjería, 7 pasaporte.
+              documentNumber:
+                type: string
+                minLength: 1
+                maxLength: 15
+              firstName:
+                type: string
+                maxLength: 250
+              lastName:
+                type: string
+                maxLength: 250
+              license:
+                type: string
+                description: Se quitan guiones y espacios; luego de 9 a 10 letras o números.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            required: [description, quantity]
+            properties:
+              description:
+                type: string
+                minLength: 1
+                maxLength: 500
+              quantity:
+                description: Mayor que 0, hasta 10 decimales. Número o texto.
+                oneOf:
+                  - type: number
+                    exclusiveMinimum: 0
+                  - type: string
+                    pattern: '^\d{1,12}(\.\d{1,10})?$'
+              unitCode:
+                type: string
+                pattern: '^[A-Z0-9]{1,3}$'
+                default: NIU
+                description: Catálogo 03.
+              code:
+                type: string
+                maxLength: 30
+                description: Código interno del producto.
+
+    DespatchStatus:
+      type: string
+      description: '`validated` solo existe en sandbox y es final. `awaiting_ticket` solo en producción.'
+      enum: [pending, validated, awaiting_ticket, accepted, accepted_with_observations, rejected, invalid, credentials_error, sunat_error, needs_review]
+
+    Despatch:
+      type: object
+      required: [id, object, despatchType, number, status, environment, issuer, issueDate, recipient, transfer, sunat, hash, links, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        object:
+          type: string
+          const: despatch
+        despatchType:
+          type: string
+          enum: ['09', '31']
+        number:
+          type: string
+          examples: [T001-42]
+        status:
+          $ref: '#/components/schemas/DespatchStatus'
+        environment:
+          type: string
+          enum: [sandbox, production]
+        issuer:
+          type: object
+          required: [ruc]
+          properties:
+            ruc:
+              type: string
+        issueDate:
+          $ref: '#/components/schemas/IsoDate'
+        recipient:
+          type: object
+          required: [documentNumber, name]
+          properties:
+            documentNumber:
+              type: string
+            name:
+              type: string
+        transfer:
+          type: object
+          properties:
+            reasonCode:
+              type: [string, 'null']
+            mode:
+              type: [string, 'null']
+            startDate:
+              $ref: '#/components/schemas/IsoDate'
+            origin:
+              $ref: '#/components/schemas/DespatchAddress'
+            destination:
+              $ref: '#/components/schemas/DespatchAddress'
+            grossWeight:
+              type: number
+            weightUnit:
+              type: string
+              enum: [KGM, TNE]
+        sunat:
+          type: object
+          required: [code, message, ticket, validationErrors, ruleFindings]
+          properties:
+            code:
+              type: [string, 'null']
+            message:
+              type: [string, 'null']
+            ticket:
+              type: [string, 'null']
+              description: Ticket de SUNAT mientras la guía está en awaiting_ticket.
+            validationErrors:
+              type: array
+              items:
+                type: string
+            ruleFindings:
+              type: array
+              items:
+                type: object
+                properties:
+                  severity:
+                    type: string
+                    enum: [ERROR, OBSERVATION]
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  detail:
+                    type: string
+        hash:
+          type: [string, 'null']
+        links:
+          type: object
+          required: [xml, cdr, pdf]
+          properties:
+            xml:
+              type: string
+            cdr:
+              type: string
+            pdf:
+              type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: Último cambio de estado.
+
+    WebhookEndpointRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 500
+          description: Debe empezar con https:// y ser pública.
+        events:
+          type: array
+          minItems: 1
+          maxItems: 20
+          default: ['document.*']
+          items:
+            type: string
+            pattern: '^(\*|document\.(\*|[a-z_]+)|sunat\.(\*|degraded|recovered))$'
+
+    WebhookEndpoint:
+      type: object
+      required: [id, url, events, enabled, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+        events:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    WebhookEndpointWithSecret:
+      allOf:
+        - $ref: '#/components/schemas/WebhookEndpoint'
+        - type: object
+          required: [secret]
+          properties:
+            secret:
+              type: string
+              pattern: '^whsec_'
+
+    DocumentEventType:
+      type: string
+      enum: [document.accepted, document.observed, document.rejected, document.invalid, document.credentials_error, document.sunat_error, document.needs_review, document.voided, document.void_rejected]
+
+    SunatEventType:
+      type: string
+      enum: [sunat.degraded, sunat.recovered]
+
+    DocumentEvent:
+      type: object
+      required: [id, type, created, environment, data]
+      properties:
+        id:
+          type: string
+          description: evt_… El mismo en todos los endpoints y reintentos.
+        type:
+          $ref: '#/components/schemas/DocumentEventType'
+        created:
+          type: string
+          format: date-time
+        environment:
+          type: string
+          enum: [sandbox, production]
+        data:
+          type: object
+          required: [documentId, ruc, kind, number, status, sunat, hash]
+          properties:
+            documentId:
+              type: string
+              format: uuid
+            ruc:
+              type: string
+            kind:
+              type: string
+              enum: [sale-document, note, despatch]
+              description: '`despatch` para guías de remisión; en ese caso documentId es el id de la guía.'
+            number:
+              type: string
+            status:
+              type: string
+            sunat:
+              type: object
+              required: [code, message]
+              properties:
+                code:
+                  type: [string, 'null']
+                message:
+                  type: [string, 'null']
+            hash:
+              type: [string, 'null']
+
+    StatusService:
+      type: string
+      enum: [sunat-bill, sunat-consult, sunat-beta, tikkedo-api]
+
+    IncidentKind:
+      type: string
+      enum: [down, slow]
+      description: '`down`: no responde. `slow`: responde en más de 5 s.'
+
+    SunatEvent:
+      type: object
+      required: [id, type, created, environment, data]
+      properties:
+        id:
+          type: string
+          description: evt_… El mismo en todos los endpoints y reintentos.
+        type:
+          $ref: '#/components/schemas/SunatEventType'
+        created:
+          type: string
+          format: date-time
+        environment:
+          type: string
+          enum: [sandbox, production]
+        data:
+          type: object
+          required: [service, serviceName, kind, startedAt, resolvedAt]
+          properties:
+            service:
+              $ref: '#/components/schemas/StatusService'
+            serviceName:
+              type: string
+              example: 'Emisión: facturas, boletas, notas, resúmenes y bajas'
+            kind:
+              $ref: '#/components/schemas/IncidentKind'
+            startedAt:
+              type: string
+              format: date-time
+            resolvedAt:
+              type: [string, 'null']
+              format: date-time
+              description: '`null` en `sunat.degraded`.'
+
+    StatusSummary:
+      type: object
+      required: [services, lastCheckAt, incidents]
+      properties:
+        services:
+          type: array
+          items:
+            type: object
+            required: [id, name, state, uptime90d, p95Ms24h, lastCheckAt, days]
+            properties:
+              id:
+                $ref: '#/components/schemas/StatusService'
+              name:
+                type: string
+              state:
+                type: string
+                enum: [ok, slow, down, unknown]
+              uptime90d:
+                type: [number, 'null']
+                description: Porcentaje de lecturas correctas en 90 días.
+              p95Ms24h:
+                type: [number, 'null']
+                description: Percentil 95 del tiempo de respuesta en las últimas 24 h, en milisegundos.
+              lastCheckAt:
+                type: [string, 'null']
+                format: date-time
+              days:
+                type: array
+                description: 90 elementos, uno por día, del más antiguo a hoy. Sin lecturas, total y failed son 0.
+                items:
+                  type: object
+                  required: [date, total, failed]
+                  properties:
+                    date: { type: string, format: date }
+                    total: { type: integer, description: Lecturas del día. }
+                    failed: { type: integer, description: Lecturas malas del día. }
+        lastCheckAt:
+          type: [string, 'null']
+          format: date-time
+        incidents:
+          type: array
+          items:
+            type: object
+            required: [serviceName, kind, startedAt, resolvedAt]
+            properties:
+              serviceName:
+                type: string
+              kind:
+                $ref: '#/components/schemas/IncidentKind'
+              startedAt:
+                type: string
+                format: date-time
+              resolvedAt:
+                type: [string, 'null']
+                format: date-time
+                description: '`null` mientras el incidente siga abierto.'
+
+    Series:
+      type: object
+      required: [series, lastNumber]
+      properties:
+        series: { type: string, example: F001 }
+        lastNumber: { type: integer, description: Último número asignado; el próximo comprobante lleva lastNumber + 1. }
+
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          enum: [INVALID_JSON, UNAUTHORIZED, PRODUCTION_NOT_ENABLED, NOT_FOUND, NOT_AVAILABLE, IDEMPOTENCY_KEY_REUSED, NUMBER_IN_USE, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, INVALID_CURSOR, RATE_LIMITED, VALIDATION_ERROR, INVALID_IDEMPOTENCY_KEY, ISSUER_REQUIRED, UNKNOWN_ISSUER, HTTPS_REQUIRED, INTERNAL_ERROR, PDF_UNAVAILABLE, VOID_IN_PROGRESS, ALREADY_VOIDED, NOT_VOIDABLE, VOID_DEADLINE_PASSED]
+        message:
+          type: string
+        requestId:
+          type: string
+          description: El mismo valor de la cabecera `X-Request-Id`. Inclúyelo al escribir a soporte.
+        details:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
