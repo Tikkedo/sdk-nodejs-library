@@ -388,6 +388,11 @@ export interface components {
                 documentNumber: string;
                 name: string;
                 address?: string;
+                /**
+                 * Format: email
+                 * @description Correo del cliente. Cuando SUNAT acepta el comprobante, Tikkedo le envía el PDF y el XML firmado. Sin este campo no se envía ningún correo. No se envía a SUNAT.
+                 */
+                email?: string;
             };
             items: {
                 description: string;

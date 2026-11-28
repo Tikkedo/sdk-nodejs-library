@@ -29,6 +29,13 @@ describe('documents', () => {
     expect(JSON.parse(req!.body)).toEqual(factura);
   });
 
+  it('create envía customer.email (opcional) tal cual', async () => {
+    api = await startFakeApi({ 'POST /v1/documents': (_req, res) => json(res, 201, fakeDocument()) });
+    const conCorreo: DocumentCreateParams = { ...factura, customer: { ...factura.customer, email: 'compras@andina.pe' } };
+    await client().documents.create(conCorreo);
+    expect(JSON.parse(api.requests[0]!.body).customer.email).toBe('compras@andina.pe');
+  });
+
   it('create usa la idempotencyKey indicada y respondAsync envía Prefer', async () => {
     api = await startFakeApi({ 'POST /v1/documents': (_req, res) => json(res, 202, fakeDocument({ status: 'pending' })) });
     const doc = await client().documents.create(factura, { idempotencyKey: 'pedido-1042', respondAsync: true });

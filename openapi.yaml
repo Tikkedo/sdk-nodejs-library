@@ -1237,6 +1237,13 @@ components:
             address:
               type: string
               maxLength: 500
+            email:
+              type: string
+              format: email
+              maxLength: 254
+              description: >-
+                Correo del cliente. Cuando SUNAT acepta el comprobante, Tikkedo le envía el PDF y el XML
+                firmado. Sin este campo no se envía ningún correo. No se envía a SUNAT.
         items:
           type: array
           minItems: 1
