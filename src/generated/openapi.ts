@@ -246,6 +246,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lookups/ruc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Consultar un RUC
+         * @description Razón social, estado, condición y domicilio fiscal según el padrón reducido de SUNAT. Funciona con llaves `tk_test_` y `tk_live_`.
+         */
+        post: operations["lookupRuc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exchange-rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tipo de cambio del dólar
+         * @description Sin publicación en la fecha pedida (fin de semana o feriado), devuelve la última publicada antes; `publishedDate` indica cuál.
+         */
+        get: operations["getExchangeRate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lookups/ubigeos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Buscar ubigeos
+         * @description Busca distritos del INEI 2022 por nombre de distrito, provincia o departamento, o por el inicio del código. Sin paginación.
+         */
+        get: operations["searchUbigeos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lookups/ubigeos/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Obtener un ubigeo */
+        get: operations["getUbigeo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/webhook-endpoints": {
         parameters: {
             query?: never;
@@ -828,9 +905,52 @@ export interface components {
             /** @description Último número asignado; el próximo comprobante lleva lastNumber + 1. */
             lastNumber: number;
         };
+        RucInfo: {
+            /** @constant */
+            object: "ruc";
+            /** @example 20100047218 */
+            ruc: string;
+            /** @example BANCO DE CREDITO DEL PERU */
+            name: string;
+            /** @example ACTIVO */
+            taxpayerStatus: string | null;
+            /** @example HABIDO */
+            domicileCondition: string | null;
+            address: string | null;
+            /** @example 150114 */
+            ubigeo: string | null;
+            district: string | null;
+            province: string | null;
+            department: string | null;
+            /** @description Fecha del padrón de SUNAT consultado. */
+            padronDate: string | null;
+        };
+        ExchangeRate: {
+            /** @constant */
+            object: "exchange_rate";
+            /** @description Fecha consultada. */
+            date: string;
+            /** @example 3.470 */
+            buy: string;
+            /** @example 3.484 */
+            sell: string;
+            /** @constant */
+            currency: "USD";
+            /** @description Fecha de la publicación devuelta; anterior a `date` si ese día no hubo publicación. */
+            publishedDate: string;
+            /** @enum {string} */
+            source: "sunat" | "bcrp-sbs";
+        };
+        Ubigeo: {
+            /** @example 150101 */
+            code: string;
+            department: string;
+            province: string;
+            district: string;
+        };
         Error: {
             /** @enum {string} */
-            error: "INVALID_JSON" | "UNAUTHORIZED" | "PRODUCTION_NOT_ENABLED" | "NOT_FOUND" | "NOT_AVAILABLE" | "IDEMPOTENCY_KEY_REUSED" | "NUMBER_IN_USE" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "INVALID_CURSOR" | "RATE_LIMITED" | "VALIDATION_ERROR" | "INVALID_IDEMPOTENCY_KEY" | "ISSUER_REQUIRED" | "UNKNOWN_ISSUER" | "HTTPS_REQUIRED" | "INTERNAL_ERROR" | "PDF_UNAVAILABLE" | "VOID_IN_PROGRESS" | "ALREADY_VOIDED" | "NOT_VOIDABLE" | "VOID_DEADLINE_PASSED";
+            error: "INVALID_JSON" | "UNAUTHORIZED" | "PRODUCTION_NOT_ENABLED" | "NOT_FOUND" | "NOT_AVAILABLE" | "IDEMPOTENCY_KEY_REUSED" | "NUMBER_IN_USE" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "INVALID_CURSOR" | "RATE_LIMITED" | "VALIDATION_ERROR" | "INVALID_IDEMPOTENCY_KEY" | "ISSUER_REQUIRED" | "UNKNOWN_ISSUER" | "HTTPS_REQUIRED" | "INTERNAL_ERROR" | "PDF_UNAVAILABLE" | "VOID_IN_PROGRESS" | "ALREADY_VOIDED" | "NOT_VOIDABLE" | "VOID_DEADLINE_PASSED" | "RUC_NOT_FOUND" | "EXCHANGE_RATE_NOT_FOUND" | "UBIGEO_NOT_FOUND" | "LOOKUP_UNAVAILABLE";
             message: string;
             /** @description El mismo valor de la cabecera `X-Request-Id`. Inclúyelo al escribir a soporte. */
             requestId?: string;
@@ -1815,6 +1935,276 @@ export interface operations {
                 };
             };
             429: components["responses"]["RateLimited"];
+        };
+    };
+    lookupRuc: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description 11 dígitos con dígito verificador válido.
+                     * @example 20100047218
+                     */
+                    ruc: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Datos del padrón. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RucInfo"];
+                };
+            };
+            400: components["responses"]["InvalidJson"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `RUC_NOT_FOUND`: el RUC es válido pero no figura en el padrón. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VALIDATION_ERROR`: el RUC no tiene 11 dígitos o su dígito verificador no es válido. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description `LOOKUP_UNAVAILABLE`: el servicio de consultas no respondió tras un reintento. Reintenta en unos segundos. */
+            503: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExchangeRate: {
+        parameters: {
+            query?: {
+                /** @description Fecha `AAAA-MM-DD`. Por defecto, la fecha actual en Lima. */
+                date?: components["schemas"]["IsoDate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tipo de cambio. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRate"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `EXCHANGE_RATE_NOT_FOUND`: no hay publicación en esa fecha ni antes. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VALIDATION_ERROR`: `date` no tiene el formato `AAAA-MM-DD`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description `LOOKUP_UNAVAILABLE`: el servicio de consultas no respondió tras un reintento. Reintenta en unos segundos. */
+            503: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    searchUbigeos: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Distritos que coinciden; lista vacía si no hay. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        object: "list";
+                        data: components["schemas"]["Ubigeo"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `VALIDATION_ERROR`: falta `q`, o `q` o `limit` están fuera de rango. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description `LOOKUP_UNAVAILABLE`: el servicio de consultas no respondió tras un reintento. Reintenta en unos segundos. */
+            503: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getUbigeo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Distrito del código. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ubigeo"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `UBIGEO_NOT_FOUND`: el código no existe en la lista del INEI. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VALIDATION_ERROR`: `code` no tiene 6 dígitos. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description `LOOKUP_UNAVAILABLE`: el servicio de consultas no respondió tras un reintento. Reintenta en unos segundos. */
+            503: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listWebhookEndpoints: {

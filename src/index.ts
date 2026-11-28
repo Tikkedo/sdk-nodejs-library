@@ -9,4 +9,5 @@ export type { Despatches } from './resources/despatches.js';
 export type { SeriesResource } from './resources/series.js';
 export type { WebhookEndpoints } from './resources/webhook-endpoints.js';
 export type { Status } from './resources/status.js';
+export type { Lookups } from './resources/lookups.js';
 export { VERSION } from './version.js';

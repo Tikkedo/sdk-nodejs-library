@@ -131,6 +131,23 @@ await tikkedo.series.setLastNumber({ issuerRuc: '20123456789', series: 'F001', l
 await tikkedo.status.summary(); // estado de SUNAT y de la API
 ```
 
+## Consultas: RUC, tipo de cambio y ubigeos
+
+Datos públicos, con llave `tk_test_` o `tk_live_`. Son de solo lectura y el SDK los reintenta.
+
+```ts
+const ruc = await tikkedo.lookups.ruc('20100047218');
+console.log(ruc.name, ruc.taxpayerStatus, ruc.domicileCondition); // BANCO DE CREDITO DEL PERU ACTIVO HABIDO
+
+const tc = await tikkedo.lookups.exchangeRate({ date: '2026-11-27' }); // sin date: hoy en Lima
+console.log(tc.buy, tc.sell, tc.publishedDate); // texto con 3 decimales: '3.470' '3.484'
+
+const { data } = await tikkedo.lookups.ubigeos({ q: 'lince', limit: 5 });
+const lince = await tikkedo.lookups.ubigeo('150116');
+```
+
+Si no existe, `NotFoundError` con `code` `RUC_NOT_FOUND`, `EXCHANGE_RATE_NOT_FOUND` o `UBIGEO_NOT_FOUND`. Si el servicio de consultas no responde, `ApiError` con `code` `LOOKUP_UNAVAILABLE`: reintenta en unos segundos.
+
 ## Paginación
 
 `list` devuelve una página con `await`, o recorre todas las páginas con `for await`:

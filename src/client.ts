@@ -2,6 +2,7 @@ import type { CoreConfig } from './core.js';
 import { TikkedoError } from './errors.js';
 import { Despatches } from './resources/despatches.js';
 import { Documents } from './resources/documents.js';
+import { Lookups } from './resources/lookups.js';
 import { SeriesResource } from './resources/series.js';
 import { Status } from './resources/status.js';
 import { WebhookEndpoints } from './resources/webhook-endpoints.js';
@@ -35,6 +36,8 @@ export class Tikkedo {
   readonly series: SeriesResource;
   readonly webhookEndpoints: WebhookEndpoints;
   readonly status: Status;
+  /** Consultas: padrón RUC, tipo de cambio y ubigeos. */
+  readonly lookups: Lookups;
 
   constructor(options: TikkedoOptions = {}) {
     const apiKey = options.apiKey ?? process.env.TIKKEDO_API_KEY;
@@ -59,5 +62,6 @@ export class Tikkedo {
     this.series = new SeriesResource(config);
     this.webhookEndpoints = new WebhookEndpoints(config);
     this.status = new Status(config);
+    this.lookups = new Lookups(config);
   }
 }

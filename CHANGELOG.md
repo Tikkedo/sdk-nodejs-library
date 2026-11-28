@@ -6,6 +6,8 @@ Todos los cambios relevantes de este paquete se documentan aquí. El formato sig
 
 ### Añadido
 
+- Consultas (`lookups`): `ruc`, `exchangeRate`, `ubigeos` y `ubigeo`. Errores `RUC_NOT_FOUND`, `EXCHANGE_RATE_NOT_FOUND` y `UBIGEO_NOT_FOUND` como `NotFoundError`, y `LOOKUP_UNAVAILABLE` como `ApiError` (reintentable).
+- Especificación OpenAPI sincronizada con la de la documentación (incluye el tag Consultas).
 - `customer.email` (opcional) en `documents.create`: cuando SUNAT acepta el comprobante, Tikkedo le envía al cliente el PDF y el XML firmado.
 
 ## [0.1.0] - 2026-11-27

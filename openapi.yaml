@@ -27,6 +27,8 @@ tags:
     description: Series de cada RUC, con el último número asignado y el correlativo inicial al migrar desde otro sistema.
   - name: Webhook endpoints
     description: URLs que reciben los eventos de los comprobantes y del estado de SUNAT.
+  - name: Consultas
+    description: Padrón RUC de SUNAT, tipo de cambio y ubigeos del INEI.
   - name: Estado
     description: Estado público de SUNAT y de la API de Tikkedo.
 
@@ -856,6 +858,256 @@ paths:
             RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
         '429':
           $ref: '#/components/responses/RateLimited'
+
+  /v1/lookups/ruc:
+    post:
+      tags: [Consultas]
+      operationId: lookupRuc
+      summary: Consultar un RUC
+      description: Razón social, estado, condición y domicilio fiscal según el padrón reducido de SUNAT. Funciona con llaves `tk_test_` y `tk_live_`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ruc]
+              properties:
+                ruc: { type: string, pattern: '^\d{11}$', description: 11 dígitos con dígito verificador válido., example: '20100047218' }
+      responses:
+        '200':
+          description: Datos del padrón.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RucInfo'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '400':
+          $ref: '#/components/responses/InvalidJson'
+        '404':
+          description: '`RUC_NOT_FOUND`: el RUC es válido pero no figura en el padrón.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '422':
+          description: '`VALIDATION_ERROR`: el RUC no tiene 11 dígitos o su dígito verificador no es válido.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: '`LOOKUP_UNAVAILABLE`: el servicio de consultas no respondió tras un reintento. Reintenta en unos segundos.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+
+  /v1/exchange-rate:
+    get:
+      tags: [Consultas]
+      operationId: getExchangeRate
+      summary: Tipo de cambio del dólar
+      description: Sin publicación en la fecha pedida (fin de semana o feriado), devuelve la última publicada antes; `publishedDate` indica cuál.
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Fecha `AAAA-MM-DD`. Por defecto, la fecha actual en Lima.
+          schema: { $ref: '#/components/schemas/IsoDate' }
+      responses:
+        '200':
+          description: Tipo de cambio.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExchangeRate'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '404':
+          description: '`EXCHANGE_RATE_NOT_FOUND`: no hay publicación en esa fecha ni antes.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '422':
+          description: '`VALIDATION_ERROR`: `date` no tiene el formato `AAAA-MM-DD`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: '`LOOKUP_UNAVAILABLE`: el servicio de consultas no respondió tras un reintento. Reintenta en unos segundos.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+
+  /v1/lookups/ubigeos:
+    get:
+      tags: [Consultas]
+      operationId: searchUbigeos
+      summary: Buscar ubigeos
+      description: Busca distritos del INEI 2022 por nombre de distrito, provincia o departamento, o por el inicio del código. Sin paginación.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 20, default: 10 }
+      responses:
+        '200':
+          description: Distritos que coinciden; lista vacía si no hay.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data]
+                properties:
+                  object: { type: string, const: list }
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Ubigeo'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '422':
+          description: '`VALIDATION_ERROR`: falta `q`, o `q` o `limit` están fuera de rango.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: '`LOOKUP_UNAVAILABLE`: el servicio de consultas no respondió tras un reintento. Reintenta en unos segundos.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+
+  /v1/lookups/ubigeos/{code}:
+    get:
+      tags: [Consultas]
+      operationId: getUbigeo
+      summary: Obtener un ubigeo
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string, pattern: '^\d{6}$' }
+      responses:
+        '200':
+          description: Distrito del código.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ubigeo'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '404':
+          description: '`UBIGEO_NOT_FOUND`: el código no existe en la lista del INEI.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '422':
+          description: '`VALIDATION_ERROR`: `code` no tiene 6 dígitos.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: '`LOOKUP_UNAVAILABLE`: el servicio de consultas no respondió tras un reintento. Reintenta en unos segundos.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
 
   /v1/webhook-endpoints:
     post:
@@ -1987,13 +2239,50 @@ components:
         series: { type: string, example: F001 }
         lastNumber: { type: integer, description: Último número asignado; el próximo comprobante lleva lastNumber + 1. }
 
+    RucInfo:
+      type: object
+      required: [object, ruc, name, taxpayerStatus, domicileCondition, address, ubigeo, district, province, department, padronDate]
+      properties:
+        object: { type: string, const: ruc }
+        ruc: { type: string, example: '20100047218' }
+        name: { type: string, example: BANCO DE CREDITO DEL PERU }
+        taxpayerStatus: { type: [string, 'null'], example: ACTIVO }
+        domicileCondition: { type: [string, 'null'], example: HABIDO }
+        address: { type: [string, 'null'] }
+        ubigeo: { type: [string, 'null'], example: '150114' }
+        district: { type: [string, 'null'] }
+        province: { type: [string, 'null'] }
+        department: { type: [string, 'null'] }
+        padronDate: { type: [string, 'null'], description: Fecha del padrón de SUNAT consultado. }
+
+    ExchangeRate:
+      type: object
+      required: [object, date, buy, sell, currency, publishedDate, source]
+      properties:
+        object: { type: string, const: exchange_rate }
+        date: { type: string, description: Fecha consultada. }
+        buy: { type: string, pattern: '^\d+\.\d{3}$', example: '3.470' }
+        sell: { type: string, pattern: '^\d+\.\d{3}$', example: '3.484' }
+        currency: { type: string, const: USD }
+        publishedDate: { type: string, description: Fecha de la publicación devuelta; anterior a `date` si ese día no hubo publicación. }
+        source: { type: string, enum: [sunat, bcrp-sbs] }
+
+    Ubigeo:
+      type: object
+      required: [code, department, province, district]
+      properties:
+        code: { type: string, example: '150101' }
+        department: { type: string }
+        province: { type: string }
+        district: { type: string }
+
     Error:
       type: object
       required: [error, message]
       properties:
         error:
           type: string
-          enum: [INVALID_JSON, UNAUTHORIZED, PRODUCTION_NOT_ENABLED, NOT_FOUND, NOT_AVAILABLE, IDEMPOTENCY_KEY_REUSED, NUMBER_IN_USE, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, INVALID_CURSOR, RATE_LIMITED, VALIDATION_ERROR, INVALID_IDEMPOTENCY_KEY, ISSUER_REQUIRED, UNKNOWN_ISSUER, HTTPS_REQUIRED, INTERNAL_ERROR, PDF_UNAVAILABLE, VOID_IN_PROGRESS, ALREADY_VOIDED, NOT_VOIDABLE, VOID_DEADLINE_PASSED]
+          enum: [INVALID_JSON, UNAUTHORIZED, PRODUCTION_NOT_ENABLED, NOT_FOUND, NOT_AVAILABLE, IDEMPOTENCY_KEY_REUSED, NUMBER_IN_USE, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, INVALID_CURSOR, RATE_LIMITED, VALIDATION_ERROR, INVALID_IDEMPOTENCY_KEY, ISSUER_REQUIRED, UNKNOWN_ISSUER, HTTPS_REQUIRED, INTERNAL_ERROR, PDF_UNAVAILABLE, VOID_IN_PROGRESS, ALREADY_VOIDED, NOT_VOIDABLE, VOID_DEADLINE_PASSED, RUC_NOT_FOUND, EXCHANGE_RATE_NOT_FOUND, UBIGEO_NOT_FOUND, LOOKUP_UNAVAILABLE]
         message:
           type: string
         requestId:

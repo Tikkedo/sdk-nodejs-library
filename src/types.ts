@@ -39,6 +39,16 @@ export type WebhookEndpointCreateParams = Schemas['WebhookEndpointRequest'];
 
 export type StatusSummary = Schemas['StatusSummary'];
 
+/** Padrón RUC de SUNAT (`POST /v1/lookups/ruc`). */
+export type RucInfo = Schemas['RucInfo'];
+/** Tipo de cambio del dólar (`GET /v1/exchange-rate`). `buy` y `sell` son texto decimal con 3 decimales. */
+export type ExchangeRate = Schemas['ExchangeRate'];
+export type ExchangeRateParams = NonNullable<operations['getExchangeRate']['parameters']['query']>;
+export type Ubigeo = Schemas['Ubigeo'];
+export type UbigeoSearchParams = operations['searchUbigeos']['parameters']['query'];
+/** Respuesta de `GET /v1/lookups/ubigeos` (sin paginación). */
+export type UbigeoList = Json200<'searchUbigeos'>;
+
 export type DocumentEvent = Schemas['DocumentEvent'];
 export type SunatEvent = Schemas['SunatEvent'];
 /** Evento que llega a un endpoint de webhook; discrimina por `type`. */
