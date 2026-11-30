@@ -3,6 +3,8 @@ import { TikkedoError } from './errors.js';
 import { Despatches } from './resources/despatches.js';
 import { Documents } from './resources/documents.js';
 import { Lookups } from './resources/lookups.js';
+import { Perceptions } from './resources/perceptions.js';
+import { Retentions } from './resources/retentions.js';
 import { SeriesResource } from './resources/series.js';
 import { Status } from './resources/status.js';
 import { WebhookEndpoints } from './resources/webhook-endpoints.js';
@@ -33,6 +35,8 @@ export class Tikkedo {
 
   readonly documents: Documents;
   readonly despatches: Despatches;
+  readonly retentions: Retentions;
+  readonly perceptions: Perceptions;
   readonly series: SeriesResource;
   readonly webhookEndpoints: WebhookEndpoints;
   readonly status: Status;
@@ -59,6 +63,8 @@ export class Tikkedo {
     };
     this.documents = new Documents(config);
     this.despatches = new Despatches(config);
+    this.retentions = new Retentions(config);
+    this.perceptions = new Perceptions(config);
     this.series = new SeriesResource(config);
     this.webhookEndpoints = new WebhookEndpoints(config);
     this.status = new Status(config);

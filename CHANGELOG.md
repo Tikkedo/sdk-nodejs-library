@@ -6,6 +6,9 @@ Todos los cambios relevantes de este paquete se documentan aquí. El formato sig
 
 ### Añadido
 
+- Comprobantes de retención (`retentions`) y de percepción (`perceptions`): `create`, `retrieve`, `list`, `void` (reversión), `xml`, `cdr` y `pdf` (A4 o ticket).
+- Series `R` (retenciones) y `P` (percepciones), y valores `retention` y `perception` en `data.kind` de los webhooks.
+- Error `RUC_NOT_VERIFIED` en los tipos, al sincronizar la especificación.
 - Consultas (`lookups`): `ruc`, `exchangeRate`, `ubigeos` y `ubigeo`. Errores `RUC_NOT_FOUND`, `EXCHANGE_RATE_NOT_FOUND` y `UBIGEO_NOT_FOUND` como `NotFoundError`, y `LOOKUP_UNAVAILABLE` como `ApiError` (reintentable).
 - Especificación OpenAPI sincronizada con la de la documentación (incluye el tag Consultas).
 - `customer.email` (opcional) en `documents.create`: cuando SUNAT acepta el comprobante, Tikkedo le envía al cliente el PDF y el XML firmado.

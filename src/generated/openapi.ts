@@ -63,7 +63,7 @@ export interface paths {
          *     las boletas y sus notas, en el resumen diario con estado 3 (anulado). Tikkedo la envía en su próxima corrida (cada hora).
          *     Se puede pedir para comprobantes en `accepted`, `accepted_with_observations` y, en boletas y sus notas, `awaiting_summary`,
          *     hasta el 7.º día calendario siguiente a la emisión. El resultado llega con los eventos `document.voided` o `document.void_rejected`.
-         *     Las guías de remisión no se dan de baja con este endpoint.
+         *     Las guías de remisión no se dan de baja con este endpoint; las retenciones y percepciones se revierten en su propio recurso.
          */
         post: operations["voidDocument"];
         delete?: never;
@@ -225,6 +225,240 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/retentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar comprobantes de retención
+         * @description Comprobantes de retención de la cuenta en el ambiente de la llave, del más reciente al más antiguo.
+         *     Paginación por cursor: envía el `nextCursor` recibido en `startingAfter` hasta que `hasMore` sea `false`.
+         */
+        get: operations["listRetentions"];
+        put?: never;
+        /**
+         * Crear un comprobante de retención
+         * @description Valida el comprobante, calcula los montos en soles, asigna el correlativo de la serie y lo envía a SUNAT. Espera unos segundos la respuesta:
+         *     `201` si ya está en un estado definitivo, `202` si sigue `pending`.
+         *     El cuerpo no puede superar 1 MB. Los campos no documentados del cuerpo y de `items` se rechazan con `422`; los de `supplier` se ignoran.
+         */
+        post: operations["createRetention"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retentions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Obtener un comprobante de retención */
+        get: operations["getRetention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retentions/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revertir un comprobante de retención
+         * @description Pide la reversión ante SUNAT, que viaja en un resumen de reversiones (RR). Tikkedo la envía en su próxima corrida (cada hora).
+         *     Se puede pedir en `accepted` y `accepted_with_observations`. La API no aplica un plazo desde la emisión: SUNAT lo cuenta desde que
+         *     la reversión se comunica a la contraparte. El resultado llega con los eventos `document.voided` o `document.void_rejected`.
+         */
+        post: operations["voidRetention"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retentions/{id}/xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Descargar el XML firmado de la retención */
+        get: operations["getRetentionXml"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retentions/{id}/cdr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Descargar el CDR de la retención */
+        get: operations["getRetentionCdr"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retentions/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Descargar el PDF de la retención */
+        get: operations["getRetentionPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/perceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar comprobantes de percepción
+         * @description Comprobantes de percepción de la cuenta en el ambiente de la llave, del más reciente al más antiguo.
+         *     Paginación por cursor: envía el `nextCursor` recibido en `startingAfter` hasta que `hasMore` sea `false`.
+         */
+        get: operations["listPerceptions"];
+        put?: never;
+        /**
+         * Crear un comprobante de percepción
+         * @description Valida el comprobante, calcula los montos en soles, asigna el correlativo de la serie y lo envía a SUNAT. Espera unos segundos la respuesta:
+         *     `201` si ya está en un estado definitivo, `202` si sigue `pending`.
+         *     El cuerpo no puede superar 1 MB. Los campos no documentados del cuerpo y de `items` se rechazan con `422`; los de `customer` se ignoran.
+         */
+        post: operations["createPerception"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/perceptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Obtener un comprobante de percepción */
+        get: operations["getPerception"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/perceptions/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revertir un comprobante de percepción
+         * @description Pide la reversión ante SUNAT, que viaja en un resumen de reversiones (RR). Tikkedo la envía en su próxima corrida (cada hora).
+         *     Se puede pedir en `accepted` y `accepted_with_observations`. La API no aplica un plazo desde la emisión: SUNAT lo cuenta desde que
+         *     la reversión se comunica a la contraparte. El resultado llega con los eventos `document.voided` o `document.void_rejected`.
+         */
+        post: operations["voidPerception"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/perceptions/{id}/xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Descargar el XML firmado de la percepción */
+        get: operations["getPerceptionXml"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/perceptions/{id}/cdr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Descargar el CDR de la percepción */
+        get: operations["getPerceptionCdr"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/perceptions/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Descargar el PDF de la percepción */
+        get: operations["getPerceptionPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/series": {
         parameters: {
             query?: never;
@@ -237,7 +471,7 @@ export interface paths {
         put?: never;
         /**
          * Fijar el correlativo inicial de una serie
-         * @description Indica el último número ya emitido con esa serie en otro sistema. Solo sube el contador; un número menor no cambia nada.
+         * @description Indica el último número ya emitido con esa serie en otro sistema. Solo sube el contador de tu cuenta; un número menor no cambia nada. En producción exige la titularidad verificada del RUC.
          */
         post: operations["setSeriesLastNumber"];
         delete?: never;
@@ -591,7 +825,7 @@ export interface components {
         };
         DocumentVoid: {
             /**
-             * @description `requested`: pedida. `sent`: va en una comunicación de baja o en un resumen diario. `accepted`: SUNAT la aceptó. `rejected`: SUNAT la rechazó; se puede volver a pedir.
+             * @description `requested`: pedida. `sent`: va en una comunicación de baja, en un resumen diario o, en retenciones y percepciones, en un resumen de reversiones. `accepted`: SUNAT la aceptó. `rejected`: SUNAT la rechazó; se puede volver a pedir.
              * @enum {string}
              */
             status: "requested" | "sent" | "accepted" | "rejected";
@@ -603,7 +837,7 @@ export interface components {
             requestedBy: string;
             /** Format: date-time */
             requestedAt: string;
-            /** @description Código y mensaje de SUNAT cuando la baja fue rechazada. */
+            /** @description Código y mensaje de SUNAT al resolverse la baja o reversión. En una reversión `requested`, el motivo por el que Tikkedo la retiene sin enviarla. */
             sunatMessage: string | null;
         };
         DespatchParty: {
@@ -779,6 +1013,319 @@ export interface components {
              */
             updatedAt: string;
         };
+        /** @description Número o texto mayor a 0, con hasta 12 enteros y 2 decimales. */
+        AgentAmount: number | string;
+        AgentPaymentRequest: {
+            /**
+             * @description Número de pago o cobro; distingue los parciales de un mismo comprobante.
+             * @default 1
+             */
+            number?: number;
+            /** @description En la moneda del comprobante relacionado, sin el monto retenido o percibido. */
+            amount: components["schemas"]["AgentAmount"];
+            date: components["schemas"]["IsoDate"];
+        };
+        AgentPayment: {
+            number: number;
+            amount: number;
+            date: components["schemas"]["IsoDate"];
+        };
+        AgentExchangeRateRequest: {
+            /** @description Soles por unidad de la moneda. Número o texto mayor a 0, con hasta 4 enteros y 6 decimales. */
+            rate: number | string;
+            date: components["schemas"]["IsoDate"];
+        };
+        AgentExchangeRate: {
+            /**
+             * @description Texto decimal, para no perder dígitos.
+             * @example 3.754
+             */
+            rate: string;
+            date: components["schemas"]["IsoDate"];
+        };
+        /** @enum {string} */
+        AgentDocumentStatus: "pending" | "accepted" | "accepted_with_observations" | "rejected" | "invalid" | "credentials_error" | "sunat_error" | "needs_review" | "voided";
+        AgentDocumentSunat: {
+            /** @enum {string} */
+            endpoint: "beta" | "production";
+            code: string | null;
+            message: string | null;
+            ruleFindings: {
+                /** @enum {string} */
+                severity?: "ERROR" | "OBSERVATION";
+                code?: string;
+                message?: string;
+                detail?: string;
+            }[];
+            validationErrors: string[];
+        };
+        /**
+         * @description Los montos no se envían: Tikkedo los calcula. Reglas condicionales (422 VALIDATION_ERROR; entre paréntesis, el código de SUNAT):
+         *     `issueDate` no puede ser futura; al menos un ítem debe llevar pago; el mismo pago no se repite (2626);
+         *     `payment.date` va del primer día del mes de emisión, o de la fecha del comprobante relacionado si es de ese mes, hasta la fecha de emisión (2625);
+         *     y el monto retenido de cada ítem no puede redondear a 0.00 (2740).
+         */
+        RetentionRequest: {
+            /** @description Se convierte a mayúsculas. Empieza con R. */
+            series: string;
+            /** @description Obligatorio si la cuenta tiene varias empresas. */
+            issuerRuc?: string;
+            issueDate?: components["schemas"]["IsoDate"];
+            /**
+             * @description Catálogo 23. 01: tasa 3 %.
+             * @default 01
+             * @enum {string}
+             */
+            regime?: "01";
+            /** @description Proveedor al que se le retiene. No puede ser el RUC emisor (2620). */
+            supplier: {
+                /**
+                 * @description Catálogo 06: siempre RUC (2511).
+                 * @enum {string}
+                 */
+                documentType: "6";
+                documentNumber: string;
+                name: string;
+                address?: string;
+            };
+            note?: string;
+            items: components["schemas"]["RetentionItemRequest"][];
+        };
+        RetentionItemRequest: {
+            /**
+             * @description Catálogo 01 (2692). 01 factura, 07 nota de crédito, 08 nota de débito.
+             * @enum {string}
+             */
+            documentType: "01" | "07" | "08";
+            /**
+             * @description Serie y número del comprobante relacionado. El número no puede ser 0. Se convierte a mayúsculas; la serie debe corresponder al tipo (2694).
+             * @example F001-128
+             */
+            number: string;
+            issueDate: components["schemas"]["IsoDate"];
+            /** @description Importe total del comprobante relacionado, en su moneda. */
+            total: components["schemas"]["AgentAmount"];
+            /**
+             * @default PEN
+             * @enum {string}
+             */
+            currency?: "PEN" | "USD" | "EUR";
+            /** @description Pago. Obligatorio, salvo en la nota de crédito (07), que va sin pago. */
+            payment?: components["schemas"]["AgentPaymentRequest"];
+            /** @description Obligatorio si la moneda no es PEN (2721); no va en soles ni en la nota de crédito. */
+            exchangeRate?: components["schemas"]["AgentExchangeRateRequest"];
+        };
+        RetentionItem: {
+            /** @enum {string} */
+            documentType: "01" | "07" | "08";
+            /**
+             * @description Sin ceros a la izquierda.
+             * @example F001-128
+             */
+            number: string;
+            issueDate: components["schemas"]["IsoDate"];
+            total: number;
+            /** @enum {string} */
+            currency: "PEN" | "USD" | "EUR";
+            /** @description `null` en la nota de crédito. */
+            payment: components["schemas"]["AgentPayment"] | null;
+            exchangeRate: components["schemas"]["AgentExchangeRate"] | null;
+            /** @description Monto retenido, en soles. `null` en la nota de crédito. */
+            retained: number | null;
+            /** @description Monto neto pagado (pago menos retención), en soles. `null` en la nota de crédito. */
+            paid: number | null;
+        };
+        Retention: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            object: "retention";
+            /** @constant */
+            documentType: "20";
+            /** @example R001-1 */
+            number: string;
+            status: components["schemas"]["AgentDocumentStatus"];
+            /** @enum {string} */
+            environment: "sandbox" | "production";
+            issuer: {
+                ruc: string;
+            };
+            issueDate: components["schemas"]["IsoDate"];
+            /** @constant */
+            currency: "PEN";
+            supplier: {
+                /** @enum {string} */
+                documentType: "6";
+                documentNumber: string;
+                name: string;
+            };
+            regime: {
+                /** @enum {string} */
+                code: "01";
+                /**
+                 * @description Tasa en %.
+                 * @enum {string}
+                 */
+                rate: "3.00";
+            };
+            /** @description Siempre en soles. */
+            totals: {
+                retained: number;
+                paid: number;
+            };
+            items: components["schemas"]["RetentionItem"][];
+            note: string | null;
+            sunat: components["schemas"]["AgentDocumentSunat"];
+            hash: string | null;
+            /** @description Reversión del comprobante. `null` si no se pidió. */
+            void: components["schemas"]["DocumentVoid"] | null;
+            links: {
+                xml: string;
+                cdr: string;
+                pdf: string;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Último cambio de estado.
+             */
+            updatedAt: string;
+        };
+        /**
+         * @description Los montos no se envían: Tikkedo los calcula. Reglas condicionales (422 VALIDATION_ERROR; entre paréntesis, el código de SUNAT):
+         *     `issueDate` no puede ser futura; al menos un ítem debe llevar cobro; el mismo cobro no se repite (2626);
+         *     `payment.date` va del primer día del mes de emisión, o de la fecha del comprobante relacionado si es de ese mes, hasta la fecha de emisión (2612);
+         *     y el monto percibido de cada ítem no puede redondear a 0.00 (2705).
+         */
+        PerceptionRequest: {
+            /** @description Se convierte a mayúsculas. Empieza con P. */
+            series: string;
+            /** @description Obligatorio si la cuenta tiene varias empresas. */
+            issuerRuc?: string;
+            issueDate?: components["schemas"]["IsoDate"];
+            /**
+             * @description Catálogo 22. 01 venta interna (2 %), 02 combustible (1 %), 03 agente de percepción con tasa especial (0.5 %).
+             * @default 01
+             * @enum {string}
+             */
+            regime?: "01" | "02" | "03";
+            /** @description Cliente al que se le percibe. No puede ser el RUC emisor (2604). */
+            customer: {
+                /**
+                 * @description Catálogo 06. Con 6, RUC de 11 dígitos que empieza con 10, 15, 16, 17 o 20; con 1, 8 dígitos.
+                 * @enum {string}
+                 */
+                documentType: "0" | "1" | "4" | "6" | "7";
+                /** @description Solo letras y números (2680). */
+                documentNumber: string;
+                name: string;
+                address?: string;
+            };
+            note?: string;
+            items: components["schemas"]["PerceptionItemRequest"][];
+        };
+        PerceptionItemRequest: {
+            /**
+             * @description Catálogo 01 (2692). 01 factura, 03 boleta, 07 nota de crédito, 08 nota de débito.
+             * @enum {string}
+             */
+            documentType: "01" | "03" | "07" | "08";
+            /**
+             * @description Serie y número del comprobante relacionado. El número no puede ser 0. Se convierte a mayúsculas; la serie debe corresponder al tipo (2694).
+             * @example B001-9
+             */
+            number: string;
+            issueDate: components["schemas"]["IsoDate"];
+            /** @description Importe total del comprobante relacionado, en su moneda. */
+            total: components["schemas"]["AgentAmount"];
+            /**
+             * @default PEN
+             * @enum {string}
+             */
+            currency?: "PEN" | "USD" | "EUR";
+            /** @description Cobro. Obligatorio, salvo en la nota de crédito (07), que va sin cobro. */
+            payment?: components["schemas"]["AgentPaymentRequest"];
+            /** @description Obligatorio si la moneda no es PEN (2721); no va en soles ni en la nota de crédito. */
+            exchangeRate?: components["schemas"]["AgentExchangeRateRequest"];
+        };
+        PerceptionItem: {
+            /** @enum {string} */
+            documentType: "01" | "03" | "07" | "08";
+            /**
+             * @description Sin ceros a la izquierda.
+             * @example B001-9
+             */
+            number: string;
+            issueDate: components["schemas"]["IsoDate"];
+            total: number;
+            /** @enum {string} */
+            currency: "PEN" | "USD" | "EUR";
+            /** @description `null` en la nota de crédito. */
+            payment: components["schemas"]["AgentPayment"] | null;
+            exchangeRate: components["schemas"]["AgentExchangeRate"] | null;
+            /** @description Monto percibido, en soles. `null` en la nota de crédito. */
+            perceived: number | null;
+            /** @description Monto cobrado (cobro más percepción), en soles. `null` en la nota de crédito. */
+            collected: number | null;
+        };
+        Perception: {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            object: "perception";
+            /** @constant */
+            documentType: "40";
+            /** @example P001-1 */
+            number: string;
+            status: components["schemas"]["AgentDocumentStatus"];
+            /** @enum {string} */
+            environment: "sandbox" | "production";
+            issuer: {
+                ruc: string;
+            };
+            issueDate: components["schemas"]["IsoDate"];
+            /** @constant */
+            currency: "PEN";
+            customer: {
+                /** @enum {string} */
+                documentType: "0" | "1" | "4" | "6" | "7";
+                documentNumber: string;
+                name: string;
+            };
+            regime: {
+                /** @enum {string} */
+                code: "01" | "02" | "03";
+                /**
+                 * @description Tasa en %.
+                 * @enum {string}
+                 */
+                rate: "2.00" | "1.00" | "0.50";
+            };
+            /** @description Siempre en soles. */
+            totals: {
+                perceived: number;
+                collected: number;
+            };
+            items: components["schemas"]["PerceptionItem"][];
+            note: string | null;
+            sunat: components["schemas"]["AgentDocumentSunat"];
+            hash: string | null;
+            /** @description Reversión del comprobante. `null` si no se pidió. */
+            void: components["schemas"]["DocumentVoid"] | null;
+            links: {
+                xml: string;
+                cdr: string;
+                pdf: string;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Último cambio de estado.
+             */
+            updatedAt: string;
+        };
         WebhookEndpointRequest: {
             /**
              * Format: uri
@@ -821,10 +1368,10 @@ export interface components {
                 documentId: string;
                 ruc: string;
                 /**
-                 * @description `despatch` para guías de remisión; en ese caso documentId es el id de la guía.
+                 * @description `despatch` para guías de remisión, `retention` para retenciones y `perception` para percepciones; en esos casos documentId es el id de ese recurso.
                  * @enum {string}
                  */
-                kind: "sale-document" | "note" | "despatch";
+                kind: "sale-document" | "note" | "despatch" | "retention" | "perception";
                 number: string;
                 status: string;
                 sunat: {
@@ -950,7 +1497,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "INVALID_JSON" | "UNAUTHORIZED" | "PRODUCTION_NOT_ENABLED" | "NOT_FOUND" | "NOT_AVAILABLE" | "IDEMPOTENCY_KEY_REUSED" | "NUMBER_IN_USE" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "INVALID_CURSOR" | "RATE_LIMITED" | "VALIDATION_ERROR" | "INVALID_IDEMPOTENCY_KEY" | "ISSUER_REQUIRED" | "UNKNOWN_ISSUER" | "HTTPS_REQUIRED" | "INTERNAL_ERROR" | "PDF_UNAVAILABLE" | "VOID_IN_PROGRESS" | "ALREADY_VOIDED" | "NOT_VOIDABLE" | "VOID_DEADLINE_PASSED" | "RUC_NOT_FOUND" | "EXCHANGE_RATE_NOT_FOUND" | "UBIGEO_NOT_FOUND" | "LOOKUP_UNAVAILABLE";
+            error: "INVALID_JSON" | "UNAUTHORIZED" | "PRODUCTION_NOT_ENABLED" | "NOT_FOUND" | "NOT_AVAILABLE" | "IDEMPOTENCY_KEY_REUSED" | "NUMBER_IN_USE" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "INVALID_CURSOR" | "RATE_LIMITED" | "VALIDATION_ERROR" | "INVALID_IDEMPOTENCY_KEY" | "ISSUER_REQUIRED" | "UNKNOWN_ISSUER" | "HTTPS_REQUIRED" | "INTERNAL_ERROR" | "PDF_UNAVAILABLE" | "VOID_IN_PROGRESS" | "ALREADY_VOIDED" | "NOT_VOIDABLE" | "VOID_DEADLINE_PASSED" | "RUC_NOT_FOUND" | "EXCHANGE_RATE_NOT_FOUND" | "UBIGEO_NOT_FOUND" | "LOOKUP_UNAVAILABLE" | "RUC_NOT_VERIFIED";
             message: string;
             /** @description El mismo valor de la cabecera `X-Request-Id`. Inclúyelo al escribir a soporte. */
             requestId?: string;
@@ -1027,6 +1574,10 @@ export interface components {
     };
     parameters: {
         DocumentId: string;
+        /** @description `id` de la retención. */
+        RetentionId: string;
+        /** @description `id` de la percepción. */
+        PerceptionId: string;
         /** @description `id` de la guía. */
         DespatchId: string;
     };
@@ -1632,7 +2183,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `IDEMPOTENCY_KEY_REUSED` (la llave ya se usó con otro cuerpo, también si se usó en /v1/documents) o `NUMBER_IN_USE` (el correlativo ya existe para ese RUC). */
+            /** @description `IDEMPOTENCY_KEY_REUSED` (la llave ya se usó con otro cuerpo, también si se usó en otro recurso) o `NUMBER_IN_USE` (el correlativo ya existe para ese RUC). */
             409: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];
@@ -1833,6 +2384,860 @@ export interface operations {
             };
         };
     };
+    listRetentions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description `id` del último comprobante de la página anterior. */
+                startingAfter?: string;
+                status?: components["schemas"]["AgentDocumentStatus"];
+                /** @description Número exacto, por ejemplo R001-1. */
+                number?: string;
+                issuerRuc?: string;
+                /** @description Fecha de emisión desde, incluida. */
+                issueDateFrom?: components["schemas"]["IsoDate"];
+                /** @description Fecha de emisión hasta, incluida. */
+                issueDateTo?: components["schemas"]["IsoDate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Una página de retenciones. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        object: "list";
+                        data: components["schemas"]["Retention"][];
+                        hasMore: boolean;
+                        /** Format: uuid */
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `VALIDATION_ERROR` (parámetro inválido o desconocido) o `INVALID_CURSOR`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    createRetention: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entre 1 y 255 caracteres ASCII visibles. La misma llave con el mismo cuerpo devuelve el comprobante original sin consumir otro número. */
+                "Idempotency-Key"?: string;
+                /** @description `respond-async`: no espera a SUNAT; responde 202 apenas queda en cola. */
+                Prefer?: "respond-async";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "series": "R001",
+                 *       "issueDate": "2026-11-27",
+                 *       "supplier": {
+                 *         "documentType": "6",
+                 *         "documentNumber": "20123456789",
+                 *         "name": "Comercial Andina SAC"
+                 *       },
+                 *       "items": [
+                 *         {
+                 *           "documentType": "01",
+                 *           "number": "F001-128",
+                 *           "issueDate": "2026-11-27",
+                 *           "total": "1180.00",
+                 *           "payment": {
+                 *             "number": 1,
+                 *             "amount": "1180.00",
+                 *             "date": "2026-11-27"
+                 *           }
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["RetentionRequest"];
+            };
+        };
+        responses: {
+            /** @description El comprobante está en un estado definitivo. */
+            201: {
+                headers: {
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retention"];
+                };
+            };
+            /** @description El comprobante se guardó y sigue `pending`. El resultado llega por webhook o con GET /v1/retentions/{id}. */
+            202: {
+                headers: {
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retention"];
+                };
+            };
+            400: components["responses"]["InvalidJson"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `PRODUCTION_NOT_ENABLED`: se usó una llave `tk_live_`. */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `IDEMPOTENCY_KEY_REUSED` (la llave ya se usó con otro cuerpo o en otro recurso) o `NUMBER_IN_USE` (el correlativo ya existe para ese RUC). */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: el cuerpo supera 1 MB. */
+            413: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UNSUPPORTED_MEDIA_TYPE`: el cuerpo no se envió como JSON. */
+            415: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VALIDATION_ERROR` (incluye que `supplier` sea el mismo RUC emisor), `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED` o `UNKNOWN_ISSUER`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` de la retención. */
+                id: components["parameters"]["RetentionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El comprobante con su estado actual. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retention"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `NOT_FOUND`: no existe, o es de otra cuenta, ambiente o recurso. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    voidRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` de la retención. */
+                id: components["parameters"]["RetentionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Motivo de la reversión. Se recortan los espacios al inicio y al final.
+                     * @example Error en el proveedor
+                     */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Reversión pedida. El comprobante trae `void.status` `requested`. */
+            202: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retention"];
+                };
+            };
+            400: components["responses"]["InvalidJson"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `NOT_FOUND`: no existe, o es de otra cuenta, ambiente o recurso. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VOID_IN_PROGRESS` (ya hay una reversión pedida o en camino), `ALREADY_VOIDED` o `NOT_VOIDABLE` (SUNAT aún no aceptó el comprobante). */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VALIDATION_ERROR`: `reason` no cumple. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getRetentionXml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` de la retención. */
+                id: components["parameters"]["RetentionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description XML firmado (adjunto). */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotAvailable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getRetentionCdr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` de la retención. */
+                id: components["parameters"]["RetentionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Constancia de recepción de SUNAT, en ZIP (adjunto). */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotAvailable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getRetentionPdf: {
+        parameters: {
+            query?: {
+                /** @description `a4` o `ticket`. Sin él, o con otro valor, se usa el formato por defecto de la marca del RUC emisor. */
+                format?: "a4" | "ticket";
+            };
+            header?: never;
+            path: {
+                /** @description `id` de la retención. */
+                id: components["parameters"]["RetentionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Representación impresa (inline). */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotAvailable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            /** @description `PDF_UNAVAILABLE`: el servicio de PDF no está disponible. */
+            503: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPerceptions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description `id` del último comprobante de la página anterior. */
+                startingAfter?: string;
+                status?: components["schemas"]["AgentDocumentStatus"];
+                /** @description Número exacto, por ejemplo P001-1. */
+                number?: string;
+                issuerRuc?: string;
+                /** @description Fecha de emisión desde, incluida. */
+                issueDateFrom?: components["schemas"]["IsoDate"];
+                /** @description Fecha de emisión hasta, incluida. */
+                issueDateTo?: components["schemas"]["IsoDate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Una página de percepciones. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        object: "list";
+                        data: components["schemas"]["Perception"][];
+                        hasMore: boolean;
+                        /** Format: uuid */
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `VALIDATION_ERROR` (parámetro inválido o desconocido) o `INVALID_CURSOR`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    createPerception: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Entre 1 y 255 caracteres ASCII visibles. La misma llave con el mismo cuerpo devuelve el comprobante original sin consumir otro número. */
+                "Idempotency-Key"?: string;
+                /** @description `respond-async`: no espera a SUNAT; responde 202 apenas queda en cola. */
+                Prefer?: "respond-async";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "series": "P001",
+                 *       "issueDate": "2026-11-27",
+                 *       "customer": {
+                 *         "documentType": "1",
+                 *         "documentNumber": "45678912",
+                 *         "name": "Juan Pérez"
+                 *       },
+                 *       "items": [
+                 *         {
+                 *           "documentType": "03",
+                 *           "number": "B001-9",
+                 *           "issueDate": "2026-11-27",
+                 *           "total": "1180.00",
+                 *           "payment": {
+                 *             "number": 1,
+                 *             "amount": "1180.00",
+                 *             "date": "2026-11-27"
+                 *           }
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["PerceptionRequest"];
+            };
+        };
+        responses: {
+            /** @description El comprobante está en un estado definitivo. */
+            201: {
+                headers: {
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Perception"];
+                };
+            };
+            /** @description El comprobante se guardó y sigue `pending`. El resultado llega por webhook o con GET /v1/perceptions/{id}. */
+            202: {
+                headers: {
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Perception"];
+                };
+            };
+            400: components["responses"]["InvalidJson"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `PRODUCTION_NOT_ENABLED`: se usó una llave `tk_live_`. */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `IDEMPOTENCY_KEY_REUSED` (la llave ya se usó con otro cuerpo o en otro recurso) o `NUMBER_IN_USE` (el correlativo ya existe para ese RUC). */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: el cuerpo supera 1 MB. */
+            413: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `UNSUPPORTED_MEDIA_TYPE`: el cuerpo no se envió como JSON. */
+            415: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VALIDATION_ERROR` (incluye que `customer` sea el mismo RUC emisor), `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED` o `UNKNOWN_ISSUER`. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getPerception: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` de la percepción. */
+                id: components["parameters"]["PerceptionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El comprobante con su estado actual. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Perception"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `NOT_FOUND`: no existe, o es de otra cuenta, ambiente o recurso. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    voidPerception: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` de la percepción. */
+                id: components["parameters"]["PerceptionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Motivo de la reversión. Se recortan los espacios al inicio y al final.
+                     * @example Error en el cliente
+                     */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Reversión pedida. El comprobante trae `void.status` `requested`. */
+            202: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Perception"];
+                };
+            };
+            400: components["responses"]["InvalidJson"];
+            401: components["responses"]["Unauthorized"];
+            /** @description `NOT_FOUND`: no existe, o es de otra cuenta, ambiente o recurso. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VOID_IN_PROGRESS` (ya hay una reversión pedida o en camino), `ALREADY_VOIDED` o `NOT_VOIDABLE` (SUNAT aún no aceptó el comprobante). */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VALIDATION_ERROR`: `reason` no cumple. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getPerceptionXml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` de la percepción. */
+                id: components["parameters"]["PerceptionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description XML firmado (adjunto). */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotAvailable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getPerceptionCdr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` de la percepción. */
+                id: components["parameters"]["PerceptionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Constancia de recepción de SUNAT, en ZIP (adjunto). */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotAvailable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getPerceptionPdf: {
+        parameters: {
+            query?: {
+                /** @description `a4` o `ticket`. Sin él, o con otro valor, se usa el formato por defecto de la marca del RUC emisor. */
+                format?: "a4" | "ticket";
+            };
+            header?: never;
+            path: {
+                /** @description `id` de la percepción. */
+                id: components["parameters"]["PerceptionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Representación impresa (inline). */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotAvailable"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            /** @description `PDF_UNAVAILABLE`: el servicio de PDF no está disponible. */
+            503: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listSeries: {
         parameters: {
             query: {
@@ -1887,7 +3292,7 @@ export interface operations {
             content: {
                 "application/json": {
                     issuerRuc: string;
-                    /** @description F o B para comprobantes; T o V para guías de remisión. */
+                    /** @description F o B para comprobantes; T o V para guías de remisión; R para retenciones; P para percepciones. */
                     series: string;
                     lastNumber: number;
                 };
@@ -1908,6 +3313,19 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            /** @description `RUC_NOT_VERIFIED`: con una llave `tk_live_`, la titularidad del RUC aún no se verificó; en producción no se registran ni ajustan series hasta entonces. */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description `NOT_FOUND`: el RUC no está registrado en tu cuenta. */
             404: {
                 headers: {

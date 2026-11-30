@@ -1,6 +1,6 @@
 # @tikkedo/node
 
-SDK oficial de [Tikkedo](https://docs.tikkedo.com) para Node.js y TypeScript. Emite facturas, boletas, notas de crédito, notas de débito y guías de remisión electrónicas en SUNAT (Perú), consulta su estado y descarga el XML, el CDR y el PDF.
+SDK oficial de [Tikkedo](https://docs.tikkedo.com) para Node.js y TypeScript. Emite facturas, boletas, notas de crédito, notas de débito, guías de remisión y comprobantes de retención y de percepción electrónicos en SUNAT (Perú), consulta su estado y descarga el XML, el CDR y el PDF.
 
 - Sin dependencias en tiempo de ejecución: usa el `fetch` de Node.js 18 o superior.
 - Tipos generados desde la especificación OpenAPI de la API.
@@ -105,6 +105,41 @@ const guia = await tikkedo.despatches.create(
 
 En sandbox las guías no se envían a SUNAT y terminan en `validated`.
 
+## Comprobantes de retención y de percepción
+
+Los montos retenidos o percibidos no se envían: los calcula la API.
+
+```ts
+const retencion = await tikkedo.retentions.create(
+  {
+    series: 'R001',
+    supplier: { documentType: '6', documentNumber: '20123456789', name: 'Comercial Andina SAC' },
+    items: [
+      { documentType: '01', number: 'F001-128', issueDate: '2026-11-27', total: '1180.00', payment: { number: 1, amount: '1180.00', date: '2026-11-27' } },
+    ],
+  },
+  { idempotencyKey: 'pago-3310' },
+);
+console.log(retencion.totals); // { retained: 35.4, paid: 1144.6 }
+
+const percepcion = await tikkedo.perceptions.create(
+  {
+    series: 'P001',
+    customer: { documentType: '1', documentNumber: '45678912', name: 'Juan Pérez' },
+    items: [
+      { documentType: '03', number: 'B001-9', issueDate: '2026-11-27', total: '1180.00', payment: { number: 1, amount: '1180.00', date: '2026-11-27' } },
+    ],
+  },
+  { idempotencyKey: 'cobro-8120' },
+);
+console.log(percepcion.totals); // { perceived: 23.6, collected: 1203.6 }
+
+// Reversión ante SUNAT, cuando el comprobante está aceptado.
+await tikkedo.retentions.void(retencion.id, { reason: 'Error en el proveedor' });
+```
+
+Ver [Comprobante de retención](https://docs.tikkedo.com/emitir/comprobante-de-retencion/) y [Comprobante de percepción](https://docs.tikkedo.com/emitir/comprobante-de-percepcion/).
+
 ## Consultar, anular y descargar archivos
 
 ```ts
@@ -123,7 +158,7 @@ const anulado = await tikkedo.documents.void(doc.id, { reason: 'Error en el RUC 
 console.log(anulado.void?.status); // requested
 ```
 
-Las guías tienen `retrieve`, `list`, `xml`, `cdr` y `pdf` (solo A4). Además:
+Las guías tienen `retrieve`, `list`, `xml`, `cdr` y `pdf` (solo A4). Las retenciones y percepciones tienen los mismos métodos que `documents`. Además:
 
 ```ts
 await tikkedo.series.list({ issuerRuc: '20123456789' });
@@ -199,7 +234,7 @@ Que SUNAT rechace un comprobante no es un error HTTP: `create` responde con `sta
 
 ## Idempotencia y reintentos
 
-`documents.create` y `despatches.create` siempre envían `Idempotency-Key`. Si no se indica `idempotencyKey`, el SDK genera un UUID y lo reutiliza, con el mismo cuerpo byte a byte, en cada reintento automático de esa llamada.
+`create` de `documents`, `despatches`, `retentions` y `perceptions` siempre envían `Idempotency-Key`. Si no se indica `idempotencyKey`, el SDK genera un UUID y lo reutiliza, con el mismo cuerpo byte a byte, en cada reintento automático de esa llamada.
 
 Ese UUID solo protege los reintentos del SDK. Para que un reintento de tu sistema (por ejemplo, tras reiniciar un proceso) no emita dos veces, usa una llave que identifique la venta: el id del pedido o del ticket de caja (`pedido-1042`), y una llave distinta para cada comprobante de la misma venta. Ver [Idempotencia](https://docs.tikkedo.com/conceptos/idempotencia/).
 
@@ -208,7 +243,7 @@ El SDK reintenta (por defecto 2 veces, con espera exponencial y *jitter*):
 - `429`, esperando lo que indica `Retry-After` (hasta 60 s);
 - cortes de red, tiempos de espera y `5xx`, solo cuando repetir es seguro: consultas, descargas, `DELETE`, `series.setLastNumber` y las emisiones (que llevan `Idempotency-Key`).
 
-`documents.void` y `webhookEndpoints.create` no se reintentan ante cortes de red ni `5xx`, para no duplicar la operación. Los demás `4xx` nunca se reintentan.
+`void` (de `documents`, `retentions` y `perceptions`) y `webhookEndpoints.create` no se reintentan ante cortes de red ni `5xx`, para no duplicar la operación. Los demás `4xx` nunca se reintentan.
 
 ```ts
 const tikkedo = new Tikkedo({

@@ -3,7 +3,7 @@ import { request, type CoreConfig } from '../core.js';
 import { PageList } from '../pagination.js';
 import type { Document, DocumentCreateParams, DocumentListParams, DocumentVoidParams, Page, PdfFormat } from '../types.js';
 
-/** Opciones de emisión comunes a comprobantes y guías. */
+/** Opciones de emisión comunes a todos los recursos que se emiten. */
 export interface CreateOptions {
   /**
    * Llave de idempotencia (1 a 255 caracteres ASCII visibles). Usa un valor que identifique la venta

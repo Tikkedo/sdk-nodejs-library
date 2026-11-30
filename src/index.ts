@@ -6,6 +6,8 @@ export { webhooks, type VerifyOptions } from './webhooks.js';
 export type { CreateOptions } from './resources/documents.js';
 export type { Documents } from './resources/documents.js';
 export type { Despatches } from './resources/despatches.js';
+export type { Retentions } from './resources/retentions.js';
+export type { Perceptions } from './resources/perceptions.js';
 export type { SeriesResource } from './resources/series.js';
 export type { WebhookEndpoints } from './resources/webhook-endpoints.js';
 export type { Status } from './resources/status.js';

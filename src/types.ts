@@ -27,6 +27,25 @@ export type Despatch = Schemas['Despatch'];
 export type DespatchStatus = Schemas['DespatchStatus'];
 export type DespatchListParams = NonNullable<operations['listDespatches']['parameters']['query']>;
 
+/** Estado de un comprobante de retención o de percepción. */
+export type AgentDocumentStatus = Schemas['AgentDocumentStatus'];
+
+/** Cuerpo de `POST /v1/retentions` (comprobante de retención, 20). */
+export type RetentionCreateParams = Schemas['RetentionRequest'];
+export type Retention = Schemas['Retention'];
+export type RetentionItem = Schemas['RetentionItem'];
+export type RetentionListParams = NonNullable<operations['listRetentions']['parameters']['query']>;
+/** Cuerpo de `POST /v1/retentions/{id}/void`. */
+export type RetentionVoidParams = operations['voidRetention']['requestBody']['content']['application/json'];
+
+/** Cuerpo de `POST /v1/perceptions` (comprobante de percepción, 40). */
+export type PerceptionCreateParams = Schemas['PerceptionRequest'];
+export type Perception = Schemas['Perception'];
+export type PerceptionItem = Schemas['PerceptionItem'];
+export type PerceptionListParams = NonNullable<operations['listPerceptions']['parameters']['query']>;
+/** Cuerpo de `POST /v1/perceptions/{id}/void`. */
+export type PerceptionVoidParams = operations['voidPerception']['requestBody']['content']['application/json'];
+
 export type Series = Schemas['Series'];
 export type SeriesListParams = operations['listSeries']['parameters']['query'];
 export type SeriesSetLastNumberParams =
