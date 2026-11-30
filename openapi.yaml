@@ -1074,6 +1074,55 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimited'
 
+  /v1/retentions/{id}/void/cancel:
+    post:
+      tags: [Retenciones]
+      operationId: cancelRetentionVoid
+      summary: Cancelar la reversión de una retención
+      description: |
+        Cancela un pedido de reversión que aún no se envió a SUNAT: solo con `void.status` `requested`, esté por enviar o retenida.
+        El comprobante sigue vigente, con `void` en `null`, y la reversión se puede volver a pedir. No lleva cuerpo y no genera eventos.
+      parameters:
+        - $ref: '#/components/parameters/RetentionId'
+      responses:
+        '200':
+          description: Reversión cancelada. El comprobante trae `void` en `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Retention'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: '`NOT_FOUND`: no existe, o es de otra cuenta, ambiente o recurso.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '409':
+          description: '`VOID_ALREADY_SENT` (la reversión ya se envió a SUNAT) o `NO_PENDING_VOID` (no hay una reversión por enviar).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
   /v1/retentions/{id}/xml:
     get:
       tags: [Retenciones]
@@ -1461,6 +1510,55 @@ paths:
             RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
         '422':
           description: '`VALIDATION_ERROR`: `reason` no cumple.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/perceptions/{id}/void/cancel:
+    post:
+      tags: [Percepciones]
+      operationId: cancelPerceptionVoid
+      summary: Cancelar la reversión de una percepción
+      description: |
+        Cancela un pedido de reversión que aún no se envió a SUNAT: solo con `void.status` `requested`, esté por enviar o retenida.
+        El comprobante sigue vigente, con `void` en `null`, y la reversión se puede volver a pedir. No lleva cuerpo y no genera eventos.
+      parameters:
+        - $ref: '#/components/parameters/PerceptionId'
+      responses:
+        '200':
+          description: Reversión cancelada. El comprobante trae `void` en `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Perception'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: '`NOT_FOUND`: no existe, o es de otra cuenta, ambiente o recurso.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '409':
+          description: '`VOID_ALREADY_SENT` (la reversión ya se envió a SUNAT) o `NO_PENDING_VOID` (no hay una reversión por enviar).'
           content:
             application/json:
               schema:
@@ -3729,7 +3827,7 @@ components:
       properties:
         error:
           type: string
-          enum: [INVALID_JSON, UNAUTHORIZED, PRODUCTION_NOT_ENABLED, NOT_FOUND, NOT_AVAILABLE, IDEMPOTENCY_KEY_REUSED, NUMBER_IN_USE, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, INVALID_CURSOR, RATE_LIMITED, VALIDATION_ERROR, INVALID_IDEMPOTENCY_KEY, ISSUER_REQUIRED, UNKNOWN_ISSUER, HTTPS_REQUIRED, INTERNAL_ERROR, PDF_UNAVAILABLE, VOID_IN_PROGRESS, ALREADY_VOIDED, NOT_VOIDABLE, VOID_DEADLINE_PASSED, RUC_NOT_FOUND, EXCHANGE_RATE_NOT_FOUND, UBIGEO_NOT_FOUND, LOOKUP_UNAVAILABLE, RUC_NOT_VERIFIED]
+          enum: [INVALID_JSON, UNAUTHORIZED, PRODUCTION_NOT_ENABLED, NOT_FOUND, NOT_AVAILABLE, IDEMPOTENCY_KEY_REUSED, NUMBER_IN_USE, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, INVALID_CURSOR, RATE_LIMITED, VALIDATION_ERROR, INVALID_IDEMPOTENCY_KEY, ISSUER_REQUIRED, UNKNOWN_ISSUER, HTTPS_REQUIRED, INTERNAL_ERROR, PDF_UNAVAILABLE, VOID_IN_PROGRESS, ALREADY_VOIDED, NOT_VOIDABLE, VOID_ALREADY_SENT, NO_PENDING_VOID, VOID_DEADLINE_PASSED, RUC_NOT_FOUND, EXCHANGE_RATE_NOT_FOUND, UBIGEO_NOT_FOUND, LOOKUP_UNAVAILABLE, RUC_NOT_VERIFIED]
         message:
           type: string
         requestId:

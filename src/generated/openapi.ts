@@ -291,6 +291,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/retentions/{id}/void/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancelar la reversión de una retención
+         * @description Cancela un pedido de reversión que aún no se envió a SUNAT: solo con `void.status` `requested`, esté por enviar o retenida.
+         *     El comprobante sigue vigente, con `void` en `null`, y la reversión se puede volver a pedir. No lleva cuerpo y no genera eventos.
+         */
+        post: operations["cancelRetentionVoid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/retentions/{id}/xml": {
         parameters: {
             query?: never;
@@ -402,6 +423,27 @@ export interface paths {
          *     la reversión se comunica a la contraparte. El resultado llega con los eventos `document.voided` o `document.void_rejected`.
          */
         post: operations["voidPerception"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/perceptions/{id}/void/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancelar la reversión de una percepción
+         * @description Cancela un pedido de reversión que aún no se envió a SUNAT: solo con `void.status` `requested`, esté por enviar o retenida.
+         *     El comprobante sigue vigente, con `void` en `null`, y la reversión se puede volver a pedir. No lleva cuerpo y no genera eventos.
+         */
+        post: operations["cancelPerceptionVoid"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1556,7 +1598,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "INVALID_JSON" | "UNAUTHORIZED" | "PRODUCTION_NOT_ENABLED" | "NOT_FOUND" | "NOT_AVAILABLE" | "IDEMPOTENCY_KEY_REUSED" | "NUMBER_IN_USE" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "INVALID_CURSOR" | "RATE_LIMITED" | "VALIDATION_ERROR" | "INVALID_IDEMPOTENCY_KEY" | "ISSUER_REQUIRED" | "UNKNOWN_ISSUER" | "HTTPS_REQUIRED" | "INTERNAL_ERROR" | "PDF_UNAVAILABLE" | "VOID_IN_PROGRESS" | "ALREADY_VOIDED" | "NOT_VOIDABLE" | "VOID_DEADLINE_PASSED" | "RUC_NOT_FOUND" | "EXCHANGE_RATE_NOT_FOUND" | "UBIGEO_NOT_FOUND" | "LOOKUP_UNAVAILABLE" | "RUC_NOT_VERIFIED";
+            error: "INVALID_JSON" | "UNAUTHORIZED" | "PRODUCTION_NOT_ENABLED" | "NOT_FOUND" | "NOT_AVAILABLE" | "IDEMPOTENCY_KEY_REUSED" | "NUMBER_IN_USE" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "INVALID_CURSOR" | "RATE_LIMITED" | "VALIDATION_ERROR" | "INVALID_IDEMPOTENCY_KEY" | "ISSUER_REQUIRED" | "UNKNOWN_ISSUER" | "HTTPS_REQUIRED" | "INTERNAL_ERROR" | "PDF_UNAVAILABLE" | "VOID_IN_PROGRESS" | "ALREADY_VOIDED" | "NOT_VOIDABLE" | "VOID_ALREADY_SENT" | "NO_PENDING_VOID" | "VOID_DEADLINE_PASSED" | "RUC_NOT_FOUND" | "EXCHANGE_RATE_NOT_FOUND" | "UBIGEO_NOT_FOUND" | "LOOKUP_UNAVAILABLE" | "RUC_NOT_VERIFIED";
             message: string;
             /** @description El mismo valor de la cabecera `X-Request-Id`. Inclúyelo al escribir a soporte. */
             requestId?: string;
@@ -2763,6 +2805,61 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    cancelRetentionVoid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` de la retención. */
+                id: components["parameters"]["RetentionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reversión cancelada. El comprobante trae `void` en `null`. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retention"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `NOT_FOUND`: no existe, o es de otra cuenta, ambiente o recurso. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VOID_ALREADY_SENT` (la reversión ya se envió a SUNAT) o `NO_PENDING_VOID` (no hay una reversión por enviar). */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
     getRetentionXml: {
         parameters: {
             query?: never;
@@ -3176,6 +3273,61 @@ export interface operations {
             };
             /** @description `VALIDATION_ERROR`: `reason` no cumple. */
             422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    cancelPerceptionVoid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `id` de la percepción. */
+                id: components["parameters"]["PerceptionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reversión cancelada. El comprobante trae `void` en `null`. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Perception"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description `NOT_FOUND`: no existe, o es de otra cuenta, ambiente o recurso. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "RateLimit-Limit": components["headers"]["RateLimitLimit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimitRemaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimitReset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `VOID_ALREADY_SENT` (la reversión ya se envió a SUNAT) o `NO_PENDING_VOID` (no hay una reversión por enviar). */
+            409: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];
                     "RateLimit-Limit": components["headers"]["RateLimitLimit"];

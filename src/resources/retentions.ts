@@ -57,6 +57,15 @@ export class Retentions {
     });
   }
 
+  /**
+   * Cancela un pedido de reversión que aún no se envió a SUNAT (`void.status` `requested`): devuelve el comprobante con `void` en `null`.
+   * Si ya se envió, `ConflictError` con `code` `VOID_ALREADY_SENT`; si no hay ninguno por enviar, `NO_PENDING_VOID`.
+   * No se reintenta ante cortes de red: si el primer pedido llegó, el segundo respondería `NO_PENDING_VOID`.
+   */
+  cancelVoid(id: string): Promise<Retention> {
+    return request(this.config, { method: 'POST', path: `/v1/retentions/${enc(id)}/void/cancel`, retryable: false, responseType: 'json' });
+  }
+
   /** XML firmado, como texto. */
   xml(id: string): Promise<string> {
     return request(this.config, { method: 'GET', path: `/v1/retentions/${enc(id)}/xml`, retryable: true, responseType: 'text' });

@@ -177,6 +177,8 @@ console.log(percepcion.totals); // { perceived: 23.6, collected: 1203.6 }
 
 // Reversión ante SUNAT, cuando el comprobante está aceptado.
 await tikkedo.retentions.void(retencion.id, { reason: 'Error en el proveedor' });
+// Mientras no se envíe a SUNAT (void.status 'requested'), se puede cancelar.
+await tikkedo.retentions.cancelVoid(retencion.id);
 ```
 
 Ver [Comprobante de retención](https://docs.tikkedo.com/emitir/comprobante-de-retencion/) y [Comprobante de percepción](https://docs.tikkedo.com/emitir/comprobante-de-percepcion/).
@@ -249,7 +251,7 @@ Todos los errores heredan de `TikkedoError` y traen `status`, `code` (el código
 | `AuthenticationError` | 401 `UNAUTHORIZED` |
 | `PermissionError` | 403 `PRODUCTION_NOT_ENABLED` |
 | `NotFoundError` | 404 `NOT_FOUND`, `NOT_AVAILABLE` |
-| `ConflictError` | 409 `IDEMPOTENCY_KEY_REUSED`, `NUMBER_IN_USE`, `VOID_IN_PROGRESS`, `ALREADY_VOIDED`, `NOT_VOIDABLE` |
+| `ConflictError` | 409 `IDEMPOTENCY_KEY_REUSED`, `NUMBER_IN_USE`, `VOID_IN_PROGRESS`, `ALREADY_VOIDED`, `NOT_VOIDABLE`, `VOID_ALREADY_SENT`, `NO_PENDING_VOID` |
 | `RateLimitError` | 429 `RATE_LIMITED`; `retryAfter` en segundos |
 | `ApiError` | 5xx: `INTERNAL_ERROR`, `PDF_UNAVAILABLE` |
 | `ConnectionError` | Sin respuesta: corte de red o tiempo de espera agotado |

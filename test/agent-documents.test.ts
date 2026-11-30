@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Tikkedo, webhooks, type PerceptionCreateParams, type RetentionCreateParams } from '../src/index.js';
+import { ConflictError, Tikkedo, webhooks, type PerceptionCreateParams, type RetentionCreateParams } from '../src/index.js';
 import { json, startFakeApi } from './fake-server.js';
 
 const ID = 'd3a6e2f4-7e9c-4b3a-9c65-4b8fa03e9c12';
@@ -56,6 +56,22 @@ describe.each([
     await expect(client()[path].void(ID, { reason: 'Error en el proveedor' })).rejects.toMatchObject({ status: 500 });
     expect(api.requests).toHaveLength(1);
     expect(JSON.parse(api.requests[0]!.body)).toEqual({ reason: 'Error en el proveedor' });
+  });
+
+  it('cancelVoid va sin cuerpo y no se reintenta ante un 5xx', async () => {
+    api = await startFakeApi({ [`POST /v1/${path}/${ID}/void/cancel`]: [(_req, res) => json(res, 200, agentDocument(object, number)), (_req, res) => json(res, 500, { error: 'INTERNAL_ERROR', message: 'x' })] });
+    expect((await client()[path].cancelVoid(ID)).void).toBeNull();
+    expect(api.requests[0]!.body).toBe('');
+    expect(api.requests[0]!.headers['content-type']).toBeUndefined();
+    await expect(client()[path].cancelVoid(ID)).rejects.toMatchObject({ status: 500 });
+    expect(api.requests).toHaveLength(2);
+  });
+
+  it.each(['VOID_ALREADY_SENT', 'NO_PENDING_VOID'])('cancelVoid: 409 %s llega como ConflictError', async (code) => {
+    api = await startFakeApi({ [`POST /v1/${path}/${ID}/void/cancel`]: (_req, res) => json(res, 409, { error: code, message: 'x' }) });
+    const error = await client()[path].cancelVoid(ID).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error).toMatchObject({ code });
   });
 
   it('retrieve, xml, cdr y pdf', async () => {

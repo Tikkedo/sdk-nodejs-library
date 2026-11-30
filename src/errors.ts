@@ -43,7 +43,7 @@ export class AuthenticationError extends TikkedoError {}
 export class PermissionError extends TikkedoError {}
 /** 404 `NOT_FOUND` o `NOT_AVAILABLE` (el archivo aún no existe). */
 export class NotFoundError extends TikkedoError {}
-/** 409: `IDEMPOTENCY_KEY_REUSED`, `NUMBER_IN_USE`, `VOID_IN_PROGRESS`, `ALREADY_VOIDED`, `NOT_VOIDABLE`. */
+/** 409: `IDEMPOTENCY_KEY_REUSED`, `NUMBER_IN_USE`, `VOID_IN_PROGRESS`, `ALREADY_VOIDED`, `NOT_VOIDABLE`, `VOID_ALREADY_SENT`, `NO_PENDING_VOID`. */
 export class ConflictError extends TikkedoError {}
 
 /** 429 `RATE_LIMITED`. El SDK ya reintenta solo; este error llega cuando se agotan los reintentos. */
