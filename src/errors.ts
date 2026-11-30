@@ -35,7 +35,7 @@ export class TikkedoError extends Error {
   }
 }
 
-/** 422: `VALIDATION_ERROR`, `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED`, `UNKNOWN_ISSUER`, `INVALID_CURSOR`, `VOID_DEADLINE_PASSED`, `HTTPS_REQUIRED`. */
+/** 422: `VALIDATION_ERROR`, `SIMULATION_NOT_ALLOWED`, `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED`, `UNKNOWN_ISSUER`, `INVALID_CURSOR`, `VOID_DEADLINE_PASSED`, `HTTPS_REQUIRED`. */
 export class ValidationError extends TikkedoError {}
 /** 401 `UNAUTHORIZED`: falta la llave o no es válida. */
 export class AuthenticationError extends TikkedoError {}

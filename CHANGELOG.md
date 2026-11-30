@@ -6,6 +6,12 @@ Todos los cambios relevantes de este paquete se documentan aquí. El formato sig
 
 ### Añadido
 
+- Descuento por línea (`items[].discount`), descuento sobre toda la venta (`discount`) y recargo al consumo (`consumptionCharge`), en monto o en porcentaje; `totals.discount` y `totals.charge` en la respuesta.
+- `reference.lines` en las notas de crédito: toma las líneas, descuentos y recargo de un comprobante emitido con Tikkedo. Con él, `items` no se envía.
+- `items` (líneas numeradas) en `documents.retrieve` (tipo `DocumentDetail`).
+- `simulate` al emitir y `simulation` en la respuesta (solo sandbox). Con una llave `tk_live_`, `SIMULATION_NOT_ALLOWED` llega como `ValidationError`.
+- `documentType` y `establishmentCode` en las series.
+- Tipos `Adjustment`, `DocumentDetail` y `DocumentLine`. `DocumentCreateParams.items` pasa a ser opcional.
 - Comprobantes de retención (`retentions`) y de percepción (`perceptions`): `create`, `retrieve`, `list`, `void` (reversión), `xml`, `cdr` y `pdf` (A4 o ticket).
 - Series `R` (retenciones) y `P` (percepciones), y valores `retention` y `perception` en `data.kind` de los webhooks.
 - Error `RUC_NOT_VERIFIED` en los tipos, al sincronizar la especificación.

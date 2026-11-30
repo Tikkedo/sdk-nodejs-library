@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Tikkedo, type DocumentCreateParams } from '../src/index.js';
+import { Tikkedo, type DocumentCreateParams, type DocumentDetail } from '../src/index.js';
 import { DOC_ID, fakeDocument, json, startFakeApi } from './fake-server.js';
 
 const factura: DocumentCreateParams = {
@@ -34,6 +34,32 @@ describe('documents', () => {
     const conCorreo: DocumentCreateParams = { ...factura, customer: { ...factura.customer, email: 'compras@andina.pe' } };
     await client().documents.create(conCorreo);
     expect(JSON.parse(api.requests[0]!.body).customer.email).toBe('compras@andina.pe');
+  });
+
+  it('create envía descuentos, recargo y simulate tal cual; la respuesta trae discount, charge y simulation', async () => {
+    const totals = { taxed: 256.5, exonerated: 47.5, unaffected: 0, igv: 46.17, discount: 46, charge: 30.4, total: 380.57 };
+    api = await startFakeApi({ 'POST /v1/documents': (_req, res) => json(res, 201, { ...fakeDocument(), totals, simulation: 'observed' }) });
+    const body: DocumentCreateParams = {
+      ...factura, items: [{ description: 'Menú', quantity: 3, unitPrice: 118, discount: { percent: 10 } }],
+      discount: { amount: '20.00' }, consumptionCharge: { percent: 10 }, simulate: 'observed',
+    };
+    const doc = await client().documents.create(body);
+    expect(JSON.parse(api.requests[0]!.body)).toEqual(body);
+    expect([doc.totals.discount, doc.totals.charge, doc.simulation]).toEqual([46, 30.4, 'observed']);
+  });
+
+  it('nota con reference.lines, sin items; retrieve devuelve las líneas numeradas', async () => {
+    const items = [{ line: 1, description: 'Menú', quantity: '3', unitCode: 'NIU', unitValue: '100', taxCode: '10', discount: '30.00' }];
+    api = await startFakeApi({ 'POST /v1/documents': (_req, res) => json(res, 201, fakeDocument()), [`GET /v1/documents/${DOC_ID}`]: (_req, res) => json(res, 200, { ...fakeDocument(), items }) });
+    const detail: DocumentDetail = await client().documents.retrieve(DOC_ID);
+    const body: DocumentCreateParams = {
+      documentType: '07', series: 'FC01', customer: factura.customer, reasonCode: '07',
+      reference: { documentType: '01', number: 'F001-1', lines: [{ line: detail.items[0]!.line, quantity: 1 }] },
+    };
+    await client().documents.create(body);
+    expect(JSON.parse(api.requests[1]!.body)).toEqual(body);
+    await client().documents.create({ ...body, reference: { ...body.reference!, lines: 'all' } });
+    expect(JSON.parse(api.requests[2]!.body).reference.lines).toBe('all');
   });
 
   it('create usa la idempotencyKey indicada y respondAsync envía Prefer', async () => {

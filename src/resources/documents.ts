@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { request, type CoreConfig } from '../core.js';
 import { PageList } from '../pagination.js';
-import type { Document, DocumentCreateParams, DocumentListParams, DocumentVoidParams, Page, PdfFormat } from '../types.js';
+import type { Document, DocumentCreateParams, DocumentDetail, DocumentListParams, DocumentVoidParams, Page, PdfFormat } from '../types.js';
 
 /** Opciones de emisión comunes a todos los recursos que se emiten. */
 export interface CreateOptions {
@@ -42,7 +42,8 @@ export class Documents {
     });
   }
 
-  retrieve(id: string): Promise<Document> {
+  /** El comprobante con su estado actual y sus líneas (`items`). */
+  retrieve(id: string): Promise<DocumentDetail> {
     return request(this.config, { method: 'GET', path: `/v1/documents/${enc(id)}`, retryable: true, responseType: 'json' });
   }
 

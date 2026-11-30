@@ -64,6 +64,28 @@ const boleta = await tikkedo.documents.create(
 // boleta.status === 'awaiting_summary': viaja a SUNAT en el resumen diario.
 ```
 
+## Descuentos y recargo al consumo
+
+```ts
+const factura = await tikkedo.documents.create(
+  {
+    documentType: '01',
+    series: 'F001',
+    customer: { documentType: '6', documentNumber: '20123456789', name: 'Comercial Andina SAC' },
+    items: [
+      { description: 'Menú ejecutivo', quantity: 3, unitPrice: 118, discount: { percent: 10 } },
+      { description: 'Libro de recetas', quantity: 1, unitPrice: 50, taxCode: '20' },
+    ],
+    discount: { percent: 5 }, // toda la venta
+    consumptionCharge: { percent: 10 }, // restaurantes y hoteles
+  },
+  { idempotencyKey: 'pedido-1050' },
+);
+// factura.totals: { taxed: 256.5, exonerated: 47.5, unaffected: 0, igv: 46.17, discount: 46, charge: 30.4, total: 380.57 }
+```
+
+Cada ajuste lleva `amount` o `percent`. El `amount` de un descuento va con IGV si los precios son `unitPrice` y sin IGV si son `unitValue`; el recargo nunca lleva IGV. Ver [Descuentos y recargo](https://docs.tikkedo.com/emitir/descuentos-y-recargo/).
+
 ## Nota de crédito
 
 ```ts
@@ -77,6 +99,23 @@ const nota = await tikkedo.documents.create(
     items: [{ description: 'Servicio de soporte', quantity: 1, unitPrice: 118.0, taxCode: '10' }],
   },
   { idempotencyKey: 'anulacion-pedido-1042' },
+);
+```
+
+Si el comprobante se emitió con Tikkedo, `reference.lines` toma sus líneas, descuentos y recargo, en vez de `items`:
+
+```ts
+const { items } = await tikkedo.documents.retrieve(factura.id); // items[].line
+
+await tikkedo.documents.create(
+  {
+    documentType: '07',
+    series: 'FC01',
+    reference: { documentType: '01', number: factura.number, lines: [{ line: items[0]!.line, quantity: 1 }] }, // o lines: 'all'
+    reasonCode: '07',
+    customer: { documentType: '6', documentNumber: '20123456789', name: 'Comercial Andina SAC' },
+  },
+  { idempotencyKey: 'devolucion-pedido-1050' },
 );
 ```
 
@@ -206,7 +245,7 @@ Todos los errores heredan de `TikkedoError` y traen `status`, `code` (el código
 
 | Clase | Cuándo |
 |---|---|
-| `ValidationError` | 422: `VALIDATION_ERROR`, `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED`, `UNKNOWN_ISSUER`, `INVALID_CURSOR`, `VOID_DEADLINE_PASSED`, `HTTPS_REQUIRED` |
+| `ValidationError` | 422: `VALIDATION_ERROR`, `SIMULATION_NOT_ALLOWED`, `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED`, `UNKNOWN_ISSUER`, `INVALID_CURSOR`, `VOID_DEADLINE_PASSED`, `HTTPS_REQUIRED` |
 | `AuthenticationError` | 401 `UNAUTHORIZED` |
 | `PermissionError` | 403 `PRODUCTION_NOT_ENABLED` |
 | `NotFoundError` | 404 `NOT_FOUND`, `NOT_AVAILABLE` |

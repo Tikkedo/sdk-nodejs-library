@@ -209,7 +209,7 @@ paths:
             RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
             RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
         '422':
-          description: '`VALIDATION_ERROR`, `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED` o `UNKNOWN_ISSUER`.'
+          description: '`VALIDATION_ERROR`, `SIMULATION_NOT_ALLOWED` (`simulate` con una llave `tk_live_`), `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED` o `UNKNOWN_ISSUER`.'
           content:
             application/json:
               schema:
@@ -237,7 +237,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Document'
+                $ref: '#/components/schemas/DocumentDetail'
           headers:
             X-Request-Id: { $ref: '#/components/headers/RequestId' }
             RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
@@ -2270,6 +2270,23 @@ components:
         - type: string
           pattern: '^\d{1,12}(\.\d{1,10})?$'
 
+    Adjustment:
+      type: object
+      additionalProperties: false
+      description: Descuento o recargo en monto o en porcentaje. Envía amount o percent, uno de los dos.
+      properties:
+        amount:
+          $ref: '#/components/schemas/Amount'
+          description: Mayor a cero, con 2 decimales como máximo.
+        percent:
+          description: Mayor a 0 y menor a 100, con hasta 4 decimales.
+          oneOf:
+            - type: number
+              exclusiveMinimum: 0
+              exclusiveMaximum: 100
+            - type: string
+              pattern: '^\d{1,2}(\.\d{1,4})?$'
+
     IsoDate:
       type: string
       pattern: '^\d{4}-\d{2}-\d{2}$'
@@ -2277,7 +2294,8 @@ components:
 
     DocumentRequest:
       type: object
-      required: [documentType, series, customer, items]
+      required: [documentType, series, customer]
+      description: Con `items`, salvo en la nota de crédito que toma las líneas del comprobante (`reference.lines`).
       properties:
         documentType:
           type: string
@@ -2328,6 +2346,7 @@ components:
           type: array
           minItems: 1
           maxItems: 500
+          description: Obligatorio, salvo con `reference.lines`.
           items:
             type: object
             required: [description, quantity]
@@ -2355,6 +2374,20 @@ components:
                 pattern: '^[A-Z0-9]{1,3}$'
                 default: NIU
                 description: Catálogo 03.
+              discount:
+                $ref: '#/components/schemas/Adjustment'
+                description: Descuento de toda la línea (no por unidad). `amount` va con IGV si el ítem lleva unitPrice y sin IGV si lleva unitValue.
+        discount:
+          $ref: '#/components/schemas/Adjustment'
+          description: >-
+            Descuento sobre toda la venta, después de los de línea. `amount` va con IGV si todos los ítems llevan unitPrice y sin
+            IGV si todos llevan unitValue; si se mezclan, solo `percent`. Se reparte en proporción entre lo gravado y cada línea
+            exonerada o inafecta.
+        consumptionCharge:
+          $ref: '#/components/schemas/Adjustment'
+          description: >-
+            Recargo al consumo de restaurantes y hoteles (DL 25988). No lleva IGV. `percent` se aplica al valor de venta sin IGV,
+            con los descuentos. Hasta 13 % en facturas y boletas.
         payment:
           type: object
           description: Solo en facturas.
@@ -2395,10 +2428,32 @@ components:
             issueDate:
               $ref: '#/components/schemas/IsoDate'
               description: Fecha de emisión del comprobante modificado. Se usa para elegir la tasa del IGV cuando ese comprobante no se emitió con Tikkedo.
+            lines:
+              description: >-
+                Solo notas de crédito de un comprobante emitido con Tikkedo. Toma sus líneas, descuentos, recargo y tasa del IGV, en
+                vez de items, discount, consumptionCharge e igvRegime. `all`: todo, con los mismos importes. Lista: esas líneas y
+                cantidades, con los descuentos y el recargo a prorrata.
+              oneOf:
+                - type: string
+                  const: all
+                - type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [line, quantity]
+                    additionalProperties: false
+                    properties:
+                      line: { type: integer, minimum: 1, description: 'Número de línea, desde 1 (`items[].line` de GET /v1/documents/{id}).' }
+                      quantity: { $ref: '#/components/schemas/Amount', description: Mayor a cero y hasta la cantidad del comprobante. }
         reasonCode:
           type: string
           pattern: '^\d{2}$'
           description: Solo notas (obligatorio en 07 y 08). Catálogo 09 (crédito) o 10 (débito).
+        simulate:
+          type: string
+          enum: [rejected, outage, observed]
+          description: Solo sandbox. Simula la respuesta de SUNAT, sin enviarle nada. Con una llave tk_live_, 422 SIMULATION_NOT_ALLOWED.
 
     DocumentStatus:
       type: string
@@ -2425,6 +2480,10 @@ components:
         environment:
           type: string
           enum: [sandbox, production]
+        simulation:
+          type: [string, 'null']
+          enum: [rejected, outage, observed, null]
+          description: Escenario simulado del sandbox. null en los comprobantes reales.
         issuer:
           type: object
           required: [ruc]
@@ -2446,7 +2505,8 @@ components:
               type: string
         totals:
           type: object
-          required: [taxed, exonerated, unaffected, igv, total]
+          required: [taxed, exonerated, unaffected, igv, discount, charge, total]
+          description: Las bases (taxed, exonerated, unaffected) ya tienen restados los descuentos.
           properties:
             taxed:
               type: number
@@ -2456,6 +2516,12 @@ components:
               type: number
             igv:
               type: number
+            discount:
+              type: number
+              description: Suma de los descuentos, sin IGV. Informativo. 0 si no hay.
+            charge:
+              type: number
+              description: Recargo al consumo, incluido en total. 0 si no hay.
             total:
               type: number
         igv:
@@ -2524,6 +2590,30 @@ components:
           type: string
           format: date-time
           description: Último cambio de estado.
+
+    DocumentDetail:
+      description: Comprobante con sus líneas. Solo en GET /v1/documents/{id}.
+      allOf:
+        - $ref: '#/components/schemas/Document'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/DocumentLine'
+
+    DocumentLine:
+      type: object
+      required: [line, description, quantity, unitCode, unitValue, taxCode, discount]
+      properties:
+        line: { type: integer, description: 'Número de línea, desde 1. Es el que pide `reference.lines`.' }
+        description: { type: string }
+        quantity: { type: string, description: Texto decimal. }
+        unitCode: { type: string }
+        unitValue: { type: string, description: 'Valor unitario sin IGV y antes del descuento, texto decimal.' }
+        taxCode: { type: string, enum: ['10', '20', '30'] }
+        discount: { type: [string, 'null'], description: 'Descuento de la línea sin IGV. En las exoneradas e inafectas incluye su parte del descuento de toda la venta. null si no tiene.' }
 
     DocumentVoid:
       type: object
@@ -3593,6 +3683,8 @@ components:
       properties:
         series: { type: string, example: F001 }
         lastNumber: { type: integer, description: Último número asignado; el próximo comprobante lleva lastNumber + 1. }
+        documentType: { type: [string, 'null'], description: 'Tipo fijado o, sin fijar, el único emitido con la serie. null si hay varios o ninguno.' }
+        establishmentCode: { type: [string, 'null'], description: 'Código de establecimiento de SUNAT. null si no se fijó.' }
 
     RucInfo:
       type: object

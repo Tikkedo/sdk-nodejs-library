@@ -671,8 +671,16 @@ export interface components {
     schemas: {
         /** @description Número o texto, sin signo, hasta 12 enteros y 10 decimales. */
         Amount: number | string;
+        /** @description Descuento o recargo en monto o en porcentaje. Envía amount o percent, uno de los dos. */
+        Adjustment: {
+            /** @description Mayor a cero, con 2 decimales como máximo. */
+            amount?: components["schemas"]["Amount"];
+            /** @description Mayor a 0 y menor a 100, con hasta 4 decimales. */
+            percent?: number | string;
+        };
         /** @description AAAA-MM-DD */
         IsoDate: string;
+        /** @description Con `items`, salvo en la nota de crédito que toma las líneas del comprobante (`reference.lines`). */
         DocumentRequest: {
             /**
              * @description Catálogo 01. 01 factura, 03 boleta, 07 nota de crédito, 08 nota de débito.
@@ -705,7 +713,8 @@ export interface components {
                  */
                 email?: string;
             };
-            items: {
+            /** @description Obligatorio, salvo con `reference.lines`. */
+            items?: {
                 description: string;
                 quantity: components["schemas"]["Amount"];
                 /** @description Precio unitario con IGV. */
@@ -723,7 +732,13 @@ export interface components {
                  * @default NIU
                  */
                 unitCode?: string;
+                /** @description Descuento de toda la línea (no por unidad). `amount` va con IGV si el ítem lleva unitPrice y sin IGV si lleva unitValue. */
+                discount?: components["schemas"]["Adjustment"];
             }[];
+            /** @description Descuento sobre toda la venta, después de los de línea. `amount` va con IGV si todos los ítems llevan unitPrice y sin IGV si todos llevan unitValue; si se mezclan, solo `percent`. Se reparte en proporción entre lo gravado y cada línea exonerada o inafecta. */
+            discount?: components["schemas"]["Adjustment"];
+            /** @description Recargo al consumo de restaurantes y hoteles (DL 25988). No lleva IGV. `percent` se aplica al valor de venta sin IGV, con los descuentos. Hasta 13 % en facturas y boletas. */
+            consumptionCharge?: components["schemas"]["Adjustment"];
             /** @description Solo en facturas. */
             payment?: {
                 /** @enum {string} */
@@ -750,9 +765,21 @@ export interface components {
                 number: string;
                 /** @description Fecha de emisión del comprobante modificado. Se usa para elegir la tasa del IGV cuando ese comprobante no se emitió con Tikkedo. */
                 issueDate?: components["schemas"]["IsoDate"];
+                /** @description Solo notas de crédito de un comprobante emitido con Tikkedo. Toma sus líneas, descuentos, recargo y tasa del IGV, en vez de items, discount, consumptionCharge e igvRegime. `all`: todo, con los mismos importes. Lista: esas líneas y cantidades, con los descuentos y el recargo a prorrata. */
+                lines?: "all" | {
+                    /** @description Número de línea, desde 1 (`items[].line` de GET /v1/documents/{id}). */
+                    line: number;
+                    /** @description Mayor a cero y hasta la cantidad del comprobante. */
+                    quantity: components["schemas"]["Amount"];
+                }[];
             };
             /** @description Solo notas (obligatorio en 07 y 08). Catálogo 09 (crédito) o 10 (débito). */
             reasonCode?: string;
+            /**
+             * @description Solo sandbox. Simula la respuesta de SUNAT, sin enviarle nada. Con una llave tk_live_, 422 SIMULATION_NOT_ALLOWED.
+             * @enum {string}
+             */
+            simulate?: "rejected" | "outage" | "observed";
         };
         /** @enum {string} */
         DocumentStatus: "pending" | "accepted" | "accepted_with_observations" | "rejected" | "invalid" | "credentials_error" | "sunat_error" | "needs_review" | "awaiting_summary" | "voided";
@@ -768,6 +795,11 @@ export interface components {
             status: components["schemas"]["DocumentStatus"];
             /** @enum {string} */
             environment: "sandbox" | "production";
+            /**
+             * @description Escenario simulado del sandbox. null en los comprobantes reales.
+             * @enum {string|null}
+             */
+            simulation?: "rejected" | "outage" | "observed" | null;
             issuer: {
                 ruc: string;
             };
@@ -778,11 +810,16 @@ export interface components {
                 documentNumber: string;
                 name: string;
             };
+            /** @description Las bases (taxed, exonerated, unaffected) ya tienen restados los descuentos. */
             totals: {
                 taxed: number;
                 exonerated: number;
                 unaffected: number;
                 igv: number;
+                /** @description Suma de los descuentos, sin IGV. Informativo. 0 si no hay. */
+                discount: number;
+                /** @description Recargo al consumo, incluido en total. 0 si no hay. */
+                charge: number;
                 total: number;
             };
             /** @description Régimen y tasa del IGV con que se calculó el comprobante (IGV + IPM, como el porcentaje del XML). */
@@ -822,6 +859,24 @@ export interface components {
              * @description Último cambio de estado.
              */
             updatedAt: string;
+        };
+        /** @description Comprobante con sus líneas. Solo en GET /v1/documents/{id}. */
+        DocumentDetail: components["schemas"]["Document"] & {
+            items: components["schemas"]["DocumentLine"][];
+        };
+        DocumentLine: {
+            /** @description Número de línea, desde 1. Es el que pide `reference.lines`. */
+            line: number;
+            description: string;
+            /** @description Texto decimal. */
+            quantity: string;
+            unitCode: string;
+            /** @description Valor unitario sin IGV y antes del descuento, texto decimal. */
+            unitValue: string;
+            /** @enum {string} */
+            taxCode: "10" | "20" | "30";
+            /** @description Descuento de la línea sin IGV. En las exoneradas e inafectas incluye su parte del descuento de toda la venta. null si no tiene. */
+            discount: string | null;
         };
         DocumentVoid: {
             /**
@@ -1451,6 +1506,10 @@ export interface components {
             series: string;
             /** @description Último número asignado; el próximo comprobante lleva lastNumber + 1. */
             lastNumber: number;
+            /** @description Tipo fijado o, sin fijar, el único emitido con la serie. null si hay varios o ninguno. */
+            documentType?: string | null;
+            /** @description Código de establecimiento de SUNAT. null si no se fijó. */
+            establishmentCode?: string | null;
         };
         RucInfo: {
             /** @constant */
@@ -1780,7 +1839,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `VALIDATION_ERROR`, `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED` o `UNKNOWN_ISSUER`. */
+            /** @description `VALIDATION_ERROR`, `SIMULATION_NOT_ALLOWED` (`simulate` con una llave `tk_live_`), `INVALID_IDEMPOTENCY_KEY`, `ISSUER_REQUIRED` o `UNKNOWN_ISSUER`. */
             422: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];
@@ -1818,7 +1877,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Document"];
+                    "application/json": components["schemas"]["DocumentDetail"];
                 };
             };
             401: components["responses"]["Unauthorized"];

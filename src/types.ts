@@ -13,6 +13,12 @@ type Json200<Op extends keyof operations> = operations[Op]['responses'] extends 
 export type DocumentCreateParams = Schemas['DocumentRequest'];
 /** Comprobante tal como lo devuelve la API, con su estado actual. */
 export type Document = Schemas['Document'];
+/** Comprobante con sus líneas (`items`): solo lo devuelve `documents.retrieve`. */
+export type DocumentDetail = Schemas['DocumentDetail'];
+/** Línea de un comprobante emitido. `line` es el número que pide `reference.lines` en una nota de crédito. */
+export type DocumentLine = Schemas['DocumentLine'];
+/** Descuento o recargo: `amount` o `percent`, uno de los dos. */
+export type Adjustment = Schemas['Adjustment'];
 export type DocumentStatus = Schemas['DocumentStatus'];
 /** Baja de un comprobante; `null` en `Document.void` si nunca se pidió. */
 export type DocumentVoid = Schemas['DocumentVoid'];
