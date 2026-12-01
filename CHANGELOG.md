@@ -6,6 +6,7 @@ Todos los cambios relevantes de este paquete se documentan aquí. El formato sig
 
 ### Añadido
 
+- Operaciones gratuitas (`items[].taxCode` 11 a 16, 21 y 31 a 37, solo facturas y sus notas) y `detraction` en facturas; `totals.free`, `totals.freeIgv` y `detraction` en la respuesta.
 - `retentions.cancelVoid` y `perceptions.cancelVoid`: cancelan una reversión que aún no se envió a SUNAT. Errores `VOID_ALREADY_SENT` y `NO_PENDING_VOID` como `ConflictError`.
 - Descuento por línea (`items[].discount`), descuento sobre toda la venta (`discount`) y recargo al consumo (`consumptionCharge`), en monto o en porcentaje; `totals.discount` y `totals.charge` en la respuesta.
 - `reference.lines` en las notas de crédito: toma las líneas, descuentos y recargo de un comprobante emitido con Tikkedo. Con él, `items` no se envía.

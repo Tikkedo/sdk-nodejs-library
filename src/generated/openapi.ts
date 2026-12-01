@@ -764,11 +764,11 @@ export interface components {
                 /** @description Valor unitario sin IGV. */
                 unitValue?: components["schemas"]["Amount"];
                 /**
-                 * @description Catálogo 07. 10 gravado, 20 exonerado, 30 inafecto.
+                 * @description Catálogo 07. 10 gravado, 20 exonerado, 30 inafecto. Los demás son operaciones gratuitas (solo facturas y sus notas): el precio es referencial, no suma al total y la línea no lleva descuento.
                  * @default 10
                  * @enum {string}
                  */
-                taxCode?: "10" | "20" | "30";
+                taxCode?: "10" | "20" | "30" | "11" | "12" | "13" | "14" | "15" | "16" | "21" | "31" | "32" | "33" | "34" | "35" | "36" | "37";
                 /**
                  * @description Catálogo 03.
                  * @default NIU
@@ -794,6 +794,7 @@ export interface components {
                     dueDate: components["schemas"]["IsoDate"];
                 }[];
             };
+            detraction?: components["schemas"]["DetractionCreate"];
             /**
              * @description Opcional. `general` calcula este comprobante con la tasa general (18 %) aunque la empresa tenga el régimen de restaurantes y hoteles. Sin el campo, se usa el régimen de la empresa.
              * @enum {string}
@@ -862,6 +863,10 @@ export interface components {
                 discount: number;
                 /** @description Recargo al consumo, incluido en total. 0 si no hay. */
                 charge: number;
+                /** @description Valor referencial de las operaciones gratuitas, sin IGV. No suma a total. 0 si no hay. */
+                free: number;
+                /** @description IGV referencial de las operaciones gratuitas gravadas (11 a 16). No suma a igv ni a total. 0 si no hay. */
+                freeIgv: number;
                 total: number;
             };
             /** @description Régimen y tasa del IGV con que se calculó el comprobante (IGV + IPM, como el porcentaje del XML). */
@@ -872,6 +877,8 @@ export interface components {
                 rate: "18.00" | "10.00" | "10.50" | "15.00";
             };
             amountInWords: string;
+            /** @description Detracción (SPOT) de la factura. null si no tiene. */
+            detraction: components["schemas"]["Detraction"] | null;
             sunat: {
                 /** @enum {string} */
                 endpoint: "beta" | "production";
@@ -906,6 +913,41 @@ export interface components {
         DocumentDetail: components["schemas"]["Document"] & {
             items: components["schemas"]["DocumentLine"][];
         };
+        /** @description Detracción (SPOT). Solo en facturas. Tikkedo no decide si corresponde ni con qué tasa: code y percent los defines tú. */
+        DetractionCreate: {
+            /**
+             * @description Código del bien o servicio, catálogo 54.
+             * @enum {string}
+             */
+            code: "001" | "002" | "003" | "005" | "007" | "008" | "009" | "010" | "011" | "012" | "013" | "014" | "015" | "016" | "017" | "019" | "020" | "021" | "022" | "023" | "024" | "025" | "026" | "030" | "031" | "032" | "034" | "035" | "036" | "037" | "038" | "039" | "040" | "041" | "042" | "043" | "044" | "045" | "046" | "047" | "099";
+            /** @description Porcentaje de la detracción, mayor a 0 y hasta 100. */
+            percent: number | string;
+            /** @description Monto en soles, aunque la factura sea en otra moneda. Sin él se calcula con percent sobre el total. */
+            amountPen?: components["schemas"]["Amount"];
+            /** @description Soles por unidad de la moneda. Solo si la factura no es en soles; ahí es obligatorio este o amountPen. */
+            exchangeRate?: components["schemas"]["Amount"];
+            /**
+             * @description Redondeo del monto calculado: a 2 decimales (por defecto) o al sol. No se envía con amountPen.
+             * @enum {string}
+             */
+            rounding?: "cents" | "integer";
+            /** @description Cuenta de detracciones del Banco de la Nación. Por defecto, la registrada en la empresa. */
+            bankAccount?: string;
+            /**
+             * @description Medio de pago, catálogo 59.
+             * @default 001
+             * @enum {string}
+             */
+            paymentMeansCode?: "001" | "002" | "003" | "004" | "005" | "006" | "007" | "008" | "009" | "010" | "011" | "012" | "013" | "101" | "102" | "103" | "104" | "105" | "106" | "107" | "108" | "999";
+        };
+        Detraction: {
+            code: string;
+            percent: number;
+            /** @description Monto en soles. */
+            amountPen: number;
+            bankAccount: string;
+            paymentMeansCode: string;
+        };
         DocumentLine: {
             /** @description Número de línea, desde 1. Es el que pide `reference.lines`. */
             line: number;
@@ -913,10 +955,10 @@ export interface components {
             /** @description Texto decimal. */
             quantity: string;
             unitCode: string;
-            /** @description Valor unitario sin IGV y antes del descuento, texto decimal. */
+            /** @description Valor unitario sin IGV y antes del descuento, texto decimal. En una línea gratuita, el valor referencial. */
             unitValue: string;
             /** @enum {string} */
-            taxCode: "10" | "20" | "30";
+            taxCode: "10" | "20" | "30" | "11" | "12" | "13" | "14" | "15" | "16" | "21" | "31" | "32" | "33" | "34" | "35" | "36" | "37";
             /** @description Descuento de la línea sin IGV. En las exoneradas e inafectas incluye su parte del descuento de toda la venta. null si no tiene. */
             discount: string | null;
         };

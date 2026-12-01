@@ -2464,9 +2464,11 @@ components:
                 description: Valor unitario sin IGV.
               taxCode:
                 type: string
-                enum: ['10', '20', '30']
+                enum: ['10', '20', '30', '11', '12', '13', '14', '15', '16', '21', '31', '32', '33', '34', '35', '36', '37']
                 default: '10'
-                description: Catálogo 07. 10 gravado, 20 exonerado, 30 inafecto.
+                description: >-
+                  Catálogo 07. 10 gravado, 20 exonerado, 30 inafecto. Los demás son operaciones gratuitas (solo facturas y sus
+                  notas): el precio es referencial, no suma al total y la línea no lleva descuento.
               unitCode:
                 type: string
                 pattern: '^[A-Z0-9]{1,3}$'
@@ -2507,6 +2509,8 @@ components:
                     $ref: '#/components/schemas/Amount'
                   dueDate:
                     $ref: '#/components/schemas/IsoDate'
+        detraction:
+          $ref: '#/components/schemas/DetractionCreate'
         igvRegime:
           type: string
           enum: [general]
@@ -2559,7 +2563,7 @@ components:
 
     Document:
       type: object
-      required: [id, object, documentType, number, status, environment, issuer, issueDate, currency, customer, igv, totals, amountInWords, sunat, hash, links, void, createdAt, updatedAt]
+      required: [id, object, documentType, number, status, environment, issuer, issueDate, currency, customer, igv, totals, amountInWords, detraction, sunat, hash, links, void, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2603,7 +2607,7 @@ components:
               type: string
         totals:
           type: object
-          required: [taxed, exonerated, unaffected, igv, discount, charge, total]
+          required: [taxed, exonerated, unaffected, igv, discount, charge, free, freeIgv, total]
           description: Las bases (taxed, exonerated, unaffected) ya tienen restados los descuentos.
           properties:
             taxed:
@@ -2620,6 +2624,12 @@ components:
             charge:
               type: number
               description: Recargo al consumo, incluido en total. 0 si no hay.
+            free:
+              type: number
+              description: Valor referencial de las operaciones gratuitas, sin IGV. No suma a total. 0 si no hay.
+            freeIgv:
+              type: number
+              description: IGV referencial de las operaciones gratuitas gravadas (11 a 16). No suma a igv ni a total. 0 si no hay.
             total:
               type: number
         igv:
@@ -2635,6 +2645,11 @@ components:
               enum: ['18.00', '10.00', '10.50', '15.00']
         amountInWords:
           type: string
+        detraction:
+          oneOf:
+            - $ref: '#/components/schemas/Detraction'
+            - type: 'null'
+          description: Detracción (SPOT) de la factura. null si no tiene.
         sunat:
           type: object
           required: [endpoint, code, message, ruleFindings, validationErrors]
@@ -2701,6 +2716,52 @@ components:
               items:
                 $ref: '#/components/schemas/DocumentLine'
 
+    DetractionCreate:
+      type: object
+      additionalProperties: false
+      required: [code, percent]
+      description: >-
+        Detracción (SPOT). Solo en facturas. Tikkedo no decide si corresponde ni con qué tasa: code y percent los defines tú.
+      properties:
+        code:
+          type: string
+          enum: ['001', '002', '003', '005', '007', '008', '009', '010', '011', '012', '013', '014', '015', '016', '017', '019', '020', '021', '022', '023', '024', '025', '026', '030', '031', '032', '034', '035', '036', '037', '038', '039', '040', '041', '042', '043', '044', '045', '046', '047', '099']
+          description: Código del bien o servicio, catálogo 54.
+        percent:
+          oneOf:
+            - { type: number, exclusiveMinimum: 0, maximum: 100 }
+            - { type: string, pattern: '^\d{1,3}(\.\d{1,5})?$' }
+          description: Porcentaje de la detracción, mayor a 0 y hasta 100.
+        amountPen:
+          $ref: '#/components/schemas/Amount'
+          description: Monto en soles, aunque la factura sea en otra moneda. Sin él se calcula con percent sobre el total.
+        exchangeRate:
+          $ref: '#/components/schemas/Amount'
+          description: Soles por unidad de la moneda. Solo si la factura no es en soles; ahí es obligatorio este o amountPen.
+        rounding:
+          type: string
+          enum: [cents, integer]
+          description: 'Redondeo del monto calculado: a 2 decimales (por defecto) o al sol. No se envía con amountPen.'
+        bankAccount:
+          type: string
+          pattern: '^(?=.*\d)[\d -]{1,100}$'
+          description: Cuenta de detracciones del Banco de la Nación. Por defecto, la registrada en la empresa.
+        paymentMeansCode:
+          type: string
+          enum: ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '101', '102', '103', '104', '105', '106', '107', '108', '999']
+          default: '001'
+          description: Medio de pago, catálogo 59.
+
+    Detraction:
+      type: object
+      required: [code, percent, amountPen, bankAccount, paymentMeansCode]
+      properties:
+        code: { type: string }
+        percent: { type: number }
+        amountPen: { type: number, description: Monto en soles. }
+        bankAccount: { type: string }
+        paymentMeansCode: { type: string }
+
     DocumentLine:
       type: object
       required: [line, description, quantity, unitCode, unitValue, taxCode, discount]
@@ -2709,8 +2770,8 @@ components:
         description: { type: string }
         quantity: { type: string, description: Texto decimal. }
         unitCode: { type: string }
-        unitValue: { type: string, description: 'Valor unitario sin IGV y antes del descuento, texto decimal.' }
-        taxCode: { type: string, enum: ['10', '20', '30'] }
+        unitValue: { type: string, description: 'Valor unitario sin IGV y antes del descuento, texto decimal. En una línea gratuita, el valor referencial.' }
+        taxCode: { type: string, enum: ['10', '20', '30', '11', '12', '13', '14', '15', '16', '21', '31', '32', '33', '34', '35', '36', '37'] }
         discount: { type: [string, 'null'], description: 'Descuento de la línea sin IGV. En las exoneradas e inafectas incluye su parte del descuento de toda la venta. null si no tiene.' }
 
     DocumentVoid:
