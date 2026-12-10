@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Tikkedo, WebhookSignatureError, webhooks } from '../src/index.js';
 
-// Vector calculado según docs.tikkedo.com/webhooks/verificar-firma: HMAC-SHA256(secreto, "<t>.<cuerpo>") en hex.
+// Vector calculado según docs.tikkedo.com/webhooks/verify-signature: HMAC-SHA256(secreto, "<t>.<cuerpo>") en hex.
 const SECRET = 'whsec_test_secret';
 const T = 1795662016;
 const BODY =

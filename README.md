@@ -84,7 +84,7 @@ const factura = await tikkedo.documents.create(
 // factura.totals: { taxed: 256.5, exonerated: 47.5, unaffected: 0, igv: 46.17, discount: 46, charge: 30.4, total: 380.57 }
 ```
 
-Cada ajuste lleva `amount` o `percent`. El `amount` de un descuento va con IGV si los precios son `unitPrice` y sin IGV si son `unitValue`; el recargo nunca lleva IGV. Ver [Descuentos y recargo](https://docs.tikkedo.com/emitir/descuentos-y-recargo/).
+Cada ajuste lleva `amount` o `percent`. El `amount` de un descuento va con IGV si los precios son `unitPrice` y sin IGV si son `unitValue`; el recargo nunca lleva IGV. Ver [Descuentos y recargo](https://docs.tikkedo.com/issue/discounts-and-charges/).
 
 ## Nota de crédito
 
@@ -181,7 +181,7 @@ await tikkedo.retentions.void(retencion.id, { reason: 'Error en el proveedor' })
 await tikkedo.retentions.cancelVoid(retencion.id);
 ```
 
-Ver [Comprobante de retención](https://docs.tikkedo.com/emitir/comprobante-de-retencion/) y [Comprobante de percepción](https://docs.tikkedo.com/emitir/comprobante-de-percepcion/).
+Ver [Comprobante de retención](https://docs.tikkedo.com/issue/retention/) y [Comprobante de percepción](https://docs.tikkedo.com/issue/perception/).
 
 ## Consultar, anular y descargar archivos
 
@@ -279,7 +279,7 @@ Que SUNAT rechace un comprobante no es un error HTTP: `create` responde con `sta
 
 `create` de `documents`, `despatches`, `retentions` y `perceptions` siempre envían `Idempotency-Key`. Si no se indica `idempotencyKey`, el SDK genera un UUID y lo reutiliza, con el mismo cuerpo byte a byte, en cada reintento automático de esa llamada.
 
-Ese UUID solo protege los reintentos del SDK. Para que un reintento de tu sistema (por ejemplo, tras reiniciar un proceso) no emita dos veces, usa una llave que identifique la venta: el id del pedido o del ticket de caja (`pedido-1042`), y una llave distinta para cada comprobante de la misma venta. Ver [Idempotencia](https://docs.tikkedo.com/conceptos/idempotencia/).
+Ese UUID solo protege los reintentos del SDK. Para que un reintento de tu sistema (por ejemplo, tras reiniciar un proceso) no emita dos veces, usa una llave que identifique la venta: el id del pedido o del ticket de caja (`pedido-1042`), y una llave distinta para cada comprobante de la misma venta. Ver [Idempotencia](https://docs.tikkedo.com/concepts/idempotency/).
 
 El SDK reintenta (por defecto 2 veces, con espera exponencial y *jitter*):
 
@@ -336,7 +336,7 @@ app.post('/webhooks/tikkedo', express.raw({ type: 'application/json' }), (req, r
 });
 ```
 
-`Tikkedo.webhooks.verify(rawBody, header, secret, { toleranceSec })` devuelve `true` o `false` sin parsear el cuerpo. La tolerancia por defecto es de 300 segundos. Para probar tu endpoint, `Tikkedo.webhooks.sign(body, secret)` genera una cabecera válida. Ver [Verificar la firma](https://docs.tikkedo.com/webhooks/verificar-firma/).
+`Tikkedo.webhooks.verify(rawBody, header, secret, { toleranceSec })` devuelve `true` o `false` sin parsear el cuerpo. La tolerancia por defecto es de 300 segundos. Para probar tu endpoint, `Tikkedo.webhooks.sign(body, secret)` genera una cabecera válida. Ver [Verificar la firma](https://docs.tikkedo.com/webhooks/verify-signature/).
 
 ## Tipos de TypeScript
 

@@ -14,7 +14,7 @@ const DEFAULT_TOLERANCE_SEC = 300;
 
 /**
  * Comprueba la cabecera `X-Tikkedo-Signature` (`t=<unix>,v1=<hex>`), donde
- * v1 = HMAC-SHA256(secreto, "<t>.<cuerpo>"), según https://docs.tikkedo.com/webhooks/verificar-firma/.
+ * v1 = HMAC-SHA256(secreto, "<t>.<cuerpo>"), según https://docs.tikkedo.com/webhooks/verify-signature/.
  *
  * @param rawBody Cuerpo crudo de la petición, byte por byte. Un JSON re-serializado no coincide.
  * @param signatureHeader Valor de `X-Tikkedo-Signature`.
