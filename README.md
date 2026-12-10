@@ -11,12 +11,8 @@ Documentación completa de la API: https://docs.tikkedo.com
 
 ## Instalación
 
-Este paquete **todavía no está publicado en npm**: si aparece ahí uno con este nombre antes de que esta nota desaparezca, no es nuestro. Mientras tanto, instálalo desde GitHub:
-
 ```bash
-git clone https://github.com/Tikkedo/sdk-nodejs-library.git
-(cd sdk-nodejs-library && npx -y pnpm@10.12.1 install --frozen-lockfile && npx -y pnpm@10.12.1 build)
-npm install ./sdk-nodejs-library
+npm i @tikkedo/node
 ```
 
 Requiere Node.js 18 o superior.
